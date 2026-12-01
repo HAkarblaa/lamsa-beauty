@@ -285,20 +285,34 @@ function marketingPage() {
 }
 let campaignShareFile = null;
 
+function campaignCoverRect(imageWidth,imageHeight,width,height) {
+  const scale = Math.max(width / imageWidth,height / imageHeight);
+  const cropWidth = width / scale;
+  const cropHeight = height / scale;
+  return [(imageWidth - cropWidth) / 2,(imageHeight - cropHeight) / 2,cropWidth,cropHeight];
+}
+
+function tiktokCaption(productUrl) {
+  const store = new URL(productUrl);
+  store.hash = 'home';
+  return store.href + '\n\n#مكياج #مكياج_عراقي #مستحضرات_تجميل #عناية_بالبشرة #لمسة_بيوتي';
+}
+
 function displayCampaign(data) {
   campaignShareFile = null;
   const {product,url,text} = campaignDetails(data.get('product'));
   const host = document.querySelector('#campaign-preview');
   const tiktok = data.get('platform') === 'تيك توك';
+  const caption = tiktok ? tiktokCaption(url) : text;
   host.innerHTML = `<div class="panel narrow"><h2>معاينة الإعلان</h2>
     <canvas id="campaign-art" aria-label="صورة الإعلان"></canvas>
-    <label>نص المنشور<textarea rows="5" readonly id="campaign-caption">${escape(text)}</textarea></label>
+    <label>نص المنشور<textarea rows="5" readonly id="campaign-caption">${escape(caption)}</textarea></label>
     <div class="chips"><a class="button" href="${escape(url)}" target="_blank" rel="noopener">رابط الطلب</a>
     <button type="button" class="secondary" data-campaign-copy>نسخ النص</button>
     <button type="button" class="secondary" data-campaign-download disabled>تنزيل الصورة</button>
-    ${tiktok ? '<button type="button" data-tiktok-share hidden>مشاركة الصورة إلى تيك توك</button>' +
+    ${tiktok ? '<button type="button" data-tiktok-share hidden>مشاركة الصورة والنص إلى تيك توك</button>' +
       '<a class="button secondary" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer">فتح تيك توك</a>' : ''}</div>
-    ${tiktok ? '<p class="muted">إذا ظهر تيك توك بقائمة المشاركة، اختاره وراجع المنشور قبل النشر. إذا ما ظهر، نزّل الصورة وانسخ النص وارفعها من تطبيق تيك توك.</p>' : ''}</div>`;
+    ${tiktok ? '<p class="muted">اختار تيك توك من قائمة المشاركة. إذا وصلتك الصورة وحدها، ارجع واضغط «نسخ النص» والصقه بالوصف. إذا ما ظهر تيك توك بالقائمة، نزّل الصورة وارفعها من التطبيق.</p>' : ''}</div>`;
   const canvas = host.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const story = data.get('format') === 'story';
@@ -306,17 +320,37 @@ function displayCampaign(data) {
   canvas.height = story ? 1920 : 1080;
   const art = new Image();
   art.onload = () => {
-    const background = ctx.createLinearGradient(0,0,canvas.width,canvas.height);
-    background.addColorStop(0,'#fff0f0');background.addColorStop(1,'#eebcc8');
-    ctx.fillStyle = background;ctx.fillRect(0,0,canvas.width,canvas.height);
-    const size = Math.min(860,canvas.height * .59);
-    const scale = Math.min(size/art.width,size/art.height);
-    const width = art.width*scale,height = art.height*scale;
-    ctx.drawImage(art,(1080-width)/2,canvas.height*.43-height/2,width,height);
-    ctx.textAlign = 'center';ctx.direction = 'rtl';ctx.fillStyle = '#781939';
-    ctx.font = 'bold 62px Arial';ctx.fillText(state.settings.name,540,110,960);
-    ctx.font = 'bold 65px Arial';ctx.fillText(product.name,540,canvas.height-180,960);
-    ctx.font = 'bold 61px Arial';ctx.fillText(format.format(product.price) + ' د.ع',540,canvas.height-88,960);
+    if (tiktok) {
+      const {width,height} = canvas;
+      const crop = campaignCoverRect(art.naturalWidth,art.naturalHeight,width,height);
+      ctx.drawImage(art,...crop,0,0,width,height);
+      const shade = ctx.createLinearGradient(0,height * .60,0,height);
+      shade.addColorStop(0,'rgba(43,16,28,0)');
+      shade.addColorStop(1,'rgba(43,16,28,.88)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0,height * .60,width,height * .40);
+      ctx.textAlign = 'center';
+      ctx.direction = 'rtl';
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 44px Arial';
+      ctx.fillText(state.settings.name,width / 2,height - 258,960);
+      ctx.font = 'bold 65px Arial';
+      ctx.fillText(product.name,width / 2,height - 174,960);
+      ctx.font = 'bold 58px Arial';
+      ctx.fillText(format.format(product.price) + ' د.ع',width / 2,height - 94,960);
+    } else {
+      const background = ctx.createLinearGradient(0,0,canvas.width,canvas.height);
+      background.addColorStop(0,'#fff0f0');background.addColorStop(1,'#eebcc8');
+      ctx.fillStyle = background;ctx.fillRect(0,0,canvas.width,canvas.height);
+      const size = Math.min(860,canvas.height * .59);
+      const scale = Math.min(size/art.width,size/art.height);
+      const width = art.width*scale,height = art.height*scale;
+      ctx.drawImage(art,(1080-width)/2,canvas.height*.43-height/2,width,height);
+      ctx.textAlign = 'center';ctx.direction = 'rtl';ctx.fillStyle = '#781939';
+      ctx.font = 'bold 62px Arial';ctx.fillText(state.settings.name,540,110,960);
+      ctx.font = 'bold 65px Arial';ctx.fillText(product.name,540,canvas.height-180,960);
+      ctx.font = 'bold 61px Arial';ctx.fillText(format.format(product.price) + ' د.ع',540,canvas.height-88,960);
+    }
     const download = host.querySelector('[data-campaign-download]');
     if (!canvas.isConnected || !download) return;
     download.disabled = false;
@@ -331,7 +365,7 @@ function displayCampaign(data) {
   };
   art.onerror = () => notify('تعذّر فتح صورة المنتج.');
   const img = document.createElement('template');
-  img.innerHTML = photo(product.image);
+  img.innerHTML = photo(tiktok ? product.detail || product.image : product.image);
   art.src = img.content.querySelector('img').getAttribute('src');
 }
 
@@ -390,7 +424,9 @@ function startOperations() {
     }
     if (button.hasAttribute('data-tiktok-share') && campaignShareFile) {
       try {
-        await navigator.share({files:[campaignShareFile]});
+        const caption = document.querySelector('#campaign-caption').value;
+        const data = {files:[campaignShareFile],text:caption};
+        await navigator.share(data);
       } catch (error) {
         if (error.name !== 'AbortError') notify('تعذّرت المشاركة. نزّل الصورة وافتح تيك توك.');
       }

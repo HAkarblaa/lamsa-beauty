@@ -105,11 +105,18 @@ function updateBanner() {
   document.querySelectorAll('[data-slide]').forEach((button,i) =>
     button.setAttribute('aria-pressed',String(i === slide)));
 }
+function homeCategoryRail() {
+  return '<div class="cat-rail">' + categories.map(category => {
+    const [id,,image] = category;
+    return '<a href="#shop/' + id + '">' + photo(image || id) +
+      '<span>' + escape(categoryName(category)) + '</span></a>';
+  }).join('') + '</div>';
+}
 function home() {
   const recent = products.filter(p => productVisible(p)).reverse().slice(0,6);
   return '<h1 class="shop-title">الرئيسية</h1>' + searchBox() + '<div id="home-content"><div id="banner"></div><div class="dots" aria-label="العروض">' +
     banners.map((_,i) => '<button data-slide="' + i + '" aria-label="عرض ' + (i+1) + '"></button>').join('') +
-    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div><div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + categoryCards() +
+    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div><div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + homeCategoryRail() +
     '<div class="row"><h2>وصل حديثاً</h2><a href="#shop">عرض الكل</a></div>' + cards(recent) +
     '<div class="row"><h2>عروض مميزة</h2><a href="#shop/offers">عرض الكل</a></div>' +
     cards(products.filter(p => p.old || p.category === 'offers')) + '</div><div id="results" hidden></div>';

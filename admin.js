@@ -110,6 +110,15 @@ document.addEventListener('change', event => {
       ['image','keepOriginalPhoto'].includes(name)) previewProductPhoto(form);
 });
 
+function newProductCategoryFields() {
+  return `<details class="panel">
+      <summary>إضافة قسم جديد</summary>
+      <label>اسم القسم الجديد<input name="newCategoryName" maxlength="80"></label>
+      <label>صورة القسم (اختياري)<input name="newCategoryImage" type="file" accept="${imageTypes}"></label>
+      <p class="muted">إذا كتبت اسم قسم جديد، ينحفظ المنتج بهذا القسم عند الضغط على حفظ.</p>
+    </details>`;
+}
+
 function quickProductForm() {
   return `<form class="panel narrow" data-content="quick-product">
     <h2>إضافة منتج سريع</h2>
@@ -127,12 +136,7 @@ function quickProductForm() {
     <label>سعر البيع للزبون<input name="price" type="number" min="1" max="1000000000" step="1" required></label>
     <label>العدد<input name="stock" type="number" min="0" max="1000000" step="1" required></label>
     <label>القسم<select name="category">${categoryOptions('', '<option value="">بدون قسم</option>')}</select></label>
-    <details class="panel">
-      <summary>إضافة قسم جديد</summary>
-      <label>اسم القسم الجديد<input name="newCategoryName" maxlength="80"></label>
-      <label>صورة القسم (اختياري)<input name="newCategoryImage" type="file" accept="${imageTypes}"></label>
-      <p class="muted">إذا كتبت اسم قسم جديد، ينحفظ المنتج بهذا القسم عند الضغط على حفظ.</p>
-    </details>
+    ${newProductCategoryFields()}
     <div class="chips"><button type="submit">حفظ</button><a class="button secondary" href="#manage/products">إلغاء</a></div>
   </form>`;
 }
@@ -263,8 +267,10 @@ function catalogForm(kind, item, index, copyId = '') {
   const name = isCategory ? item?.[1] : item?.name ?? item?.title;
   const image = isCategory ? item?.[2] || item?.[0] : item?.image;
   const selected = isBanner ? item?.route.split('/')[1] : item?.category;
-  const category = isCategory ? '' : `<label>القسم<select name="category" ${item?.quickAdded && !item.category && kind === 'products' ? '' : 'required'}>${categoryOptions(selected,
-    item?.quickAdded && !item.category && kind === 'products' ? '<option value="">بدون قسم</option>' : '<option value="">اختار القسم</option>')}</select></label>`;
+  const allowUnassigned = item?.quickAdded && !item.category;
+  const category = isCategory ? '' : `<label>القسم<select name="category" ${isBanner ? 'required' : ''}>${categoryOptions(selected,
+    allowUnassigned ? '<option value="">بدون قسم</option>' : '<option value="">اختار القسم</option>')}</select></label>
+    ${kind === 'products' ? newProductCategoryFields() : ''}`;
   const extra = isCategory ? '' : isBanner ? `<label>نص زر الإعلان<input name="copy" maxlength="40" required value="${escape(item?.copy || '')}"></label>` :
     `<label>سعر البيع للزبون بالدينار العراقي<input name="price" type="number" min="1" max="1000000000" value="${item?.price ?? ''}" required></label>
     <label>السعر قبل الخصم (اختياري)<input name="oldPrice" type="number" min="1" max="1000000000" value="${item?.old > item?.price ? item.old : ''}"></label>
@@ -285,6 +291,7 @@ function catalogForm(kind, item, index, copyId = '') {
     <label>الوصف بالإنجليزية<textarea name="descriptionEn" maxlength="600" dir="ltr">${escape(item?.descriptionEn || '')}</textarea></label>
     <label>نوع المنتج<input name="type" maxlength="60" value="${escape(item ? productType(item) : '')}"></label>
     <label>الرقم التسلسلي (اختياري)<input name="serialNumber" dir="ltr" maxlength="128" autocomplete="off" value="${escape(item?.serialNumber || '')}"></label>
+    <button class="secondary" type="button" data-scan-serial>مسح الرقم التسلسلي بالكاميرا</button>
     <label>الباركود<input name="barcode" dir="ltr" autocomplete="off" maxlength="128" value="${escape(item?.barcode || '')}"></label>
     <button class="secondary" type="button" data-scan-barcode>مسح الباركود بالكاميرا</button>
     <p data-barcode-status role="status" class="muted" hidden></p>
@@ -428,7 +435,7 @@ async function saveCatalogItem(form, data) {
   const previous = list[index];
   const source = previous || (kind === 'products' && form.dataset.copyId ? products.find(p => p.id === form.dataset.copyId) : undefined);
   const name = data.get('name').trim();
-  const category = data.get('category');
+  let category = data.get('category');
   const copy = data.get('copy')?.trim();
   if (!name || (kind === 'banners' && !copy)) {
     notify('اكتب الاسم والبيانات المطلوبة.');
@@ -445,10 +452,22 @@ async function saveCatalogItem(form, data) {
       : isCategory ? source?.[2] || source?.[0] : source?.image;
     if (!image) throw new Error('اختار صورة رئيسية.');
     const id = 'custom-' + crypto.randomUUID();
-    let item;
+    let item, nextCategories;
     if (isCategory) {
       item = [previous?.[0] || id,name,image,data.get('nameEn')?.trim() || ''];
     } else if (kind === 'products') {
+      const newCategoryName = (data.get('newCategoryName') || '').trim();
+      const newCategoryImage = data.get('newCategoryImage');
+      if ((newCategoryImage?.size && !newCategoryName) || newCategoryName.length > 80) {
+        throw new Error('اكتب اسم القسم الجديد.');
+      }
+      if (newCategoryName) {
+        const image = newCategoryImage?.size ? await readCatalogImage(newCategoryImage) : 'quick-product-placeholder';
+        category = 'custom-' + crypto.randomUUID();
+        nextCategories = [...categories,[category,newCategoryName,image]];
+      } else if (!(source?.quickAdded && !source.category && !category) && !categories.some(([id]) => id === category)) {
+        throw new Error('اختار قسم موجود أو أضف قسم جديد.');
+      }
       const files = data.getAll('gallery').filter(file => file.size);
       if (files.length > 3) throw new Error('اختار 3 صور إضافية كحد أقصى.');
       const gallery = files.length ? await Promise.all(files.map(file => readCatalogImage(file,enhance))) : source?.gallery;
@@ -495,7 +514,7 @@ async function saveCatalogItem(form, data) {
     if (previous && list[index] !== previous) throw new Error('تغيّر ترتيب العناصر. افتح العنصر من جديد.');
     if (previous) next[index] = item;
     else next.push(item);
-    try { persistCatalog(kind,next); }
+    try { persistCatalog(kind,next,nextCategories); }
     catch { throw new Error('تعذّر الحفظ في المتصفح. جرّب صور بحجم أصغر.'); }
     if (form.isConnected) {
       if (kind === 'products' && !previous) location.hash = 'manage/products:' + item.id;
@@ -512,10 +531,15 @@ async function saveCatalogItem(form, data) {
 
 let stopProductBarcodeScan;
 
-async function scanProductBarcode(form) {
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-scan-serial]');
+  if (button) scanProductBarcode(button.form,true);
+});
+
+async function scanProductBarcode(form, serialRequested = false) {
   const kind = form?.dataset.content;
   if (!previewAsManager || !['products','quick-product'].includes(kind) || stopProductBarcodeScan) return;
-  const serial = kind === 'quick-product';
+  const serial = serialRequested || kind === 'quick-product';
   const input = serial ? form.elements.serialNumber : form.elements.barcode;
   const status = form.querySelector('[data-barcode-status]');
   const camera = form.querySelector('[data-barcode-camera]');

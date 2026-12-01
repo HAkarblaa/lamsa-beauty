@@ -71,10 +71,50 @@ function categoryOptions(selected = '', placeholder = '') {
   ).join('');
 }
 
+function productPhotoPreview() {
+  return `<div data-photo-preview hidden style="margin-block:10px">
+    <p data-photo-preview-status role="status"></p>
+    <img data-photo-preview-image alt="معاينة صورة المنتج بعد الترتيب" hidden
+      style="width:min(100%,260px);height:auto;border-radius:12px">
+  </div>`;
+}
+
+const productPhotoRequests = new WeakMap();
+async function previewProductPhoto(form) {
+  const box = form.querySelector('[data-photo-preview]');
+  if (!box) return;
+  const request = {};
+  productPhotoRequests.set(form,request);
+  const file = form.elements.image.files[0];
+  const status = box.querySelector('[data-photo-preview-status]');
+  const image = box.querySelector('[data-photo-preview-image]');
+  box.hidden = !file;
+  image.hidden = true;
+  image.removeAttribute('src');
+  if (!file) return;
+  status.textContent = 'جاري ترتيب الصورة…';
+  try {
+    const src = await readCatalogImage(file,!form.elements.keepOriginalPhoto?.checked);
+    if (!form.isConnected || productPhotoRequests.get(form) !== request) return;
+    image.src = src;
+    image.hidden = false;
+    status.textContent = 'معاينة الصورة قبل الحفظ';
+  } catch (error) {
+    if (form.isConnected && productPhotoRequests.get(form) === request) status.textContent = error.message;
+  }
+}
+
+document.addEventListener('change', event => {
+  const {form,name} = event.target;
+  if (form && ['products','quick-product'].includes(form.dataset.content) &&
+      ['image','keepOriginalPhoto'].includes(name)) previewProductPhoto(form);
+});
+
 function quickProductForm() {
   return `<form class="panel narrow" data-content="quick-product">
     <h2>إضافة منتج سريع</h2>
     <label>صورة المنتج (اختياري)<input name="image" type="file" accept="${imageTypes}"></label>
+    ${productPhotoPreview()}
     <label>الرقم التسلسلي (اختياري)<input name="serialNumber" dir="ltr" maxlength="128" autocomplete="off"></label>
     <button class="secondary" type="button" data-scan-barcode>مسح الرقم التسلسلي بالكاميرا</button>
     <p data-barcode-status role="status" class="muted" hidden></p>
@@ -263,6 +303,7 @@ function catalogForm(kind, item, index, copyId = '') {
     ${!isBanner ? `<label>الاسم بالإنجليزية (اختياري)<input name="nameEn" maxlength="80" dir="ltr" value="${escape(isCategory ? item?.[3] || '' : item?.nameEn || '')}"></label>` : ''}
     ${category}${extra}${image ? photo(image,'الصورة الحالية','thumb') : ''}
     <label>${image ? 'استبدال الصورة' : 'الصورة الرئيسية'}<input name="image" type="file" accept="${imageTypes}" ${item ? '' : 'required'}></label>
+    ${kind === 'products' ? productPhotoPreview() : ''}
     ${kind === 'products' ? `<section class="panel" data-product-post-art="${escape(image || '')}">
       <h3>صور النشر التلقائية</h3>
       <label><input type="checkbox" name="keepOriginalPhoto"> إبقاء خلفية الصور المرفوعة</label><p data-post-art-message role="status"></p>

@@ -296,13 +296,14 @@ function tiktokCaption(productUrl) {
   return productUrl + '\n\n#مكياج #مكياج_عراقي #مستحضرات_تجميل #عناية_بالبشرة #لمسة_بيوتي';
 }
 
-function displayCampaign(data) {
+function displayCampaign(data, draft = {}) {
   campaignShareFile = null;
   const {product,url,text} = campaignDetails(data.get('product'));
   const host = document.querySelector('#campaign-preview');
   const tiktok = data.get('platform') === 'تيك توك';
-  const caption = tiktok ? tiktokCaption(url) : text;
-  const title = product.name + ' | ' + state.settings.name;
+  const caption = tiktok ? draft.caption ?? tiktokCaption(url) : text;
+  const title = draft.title ?? (product.name + ' | ' + state.settings.name);
+  host.dataset.product = product.id;
   host.innerHTML = `<div class="panel narrow"><div class="row"><h2>معاينة الإعلان</h2><button type="button" class="secondary" data-campaign-download disabled>تنزيل الصورة</button></div>
     <canvas id="campaign-art" aria-label="صورة الإعلان"></canvas>
     ${tiktok ? `<label>عنوان تيك توك<input id="tiktok-title" value="${escape(title)}" dir="auto"></label>
@@ -311,7 +312,7 @@ function displayCampaign(data) {
       <button type="button" class="secondary" data-campaign-copy="campaign-caption">نسخ الوصف</button>`
       : `<label>نص المنشور<textarea rows="5" readonly id="campaign-caption">${escape(caption)}</textarea></label>`}
     <div class="chips">
-    ${tiktok ? '<button type="button" class="full" data-tiktok-share hidden>مشاركة الصورة والعنوان والنص</button>'
+    ${tiktok ? '<button type="button" class="full" data-tiktok-share hidden>مشاركة الصورة ونسخ العنوان والوصف</button>'
       : '<button type="button" class="secondary" data-campaign-copy="campaign-caption">نسخ النص</button>'}</div></div>`;
   const canvas = host.querySelector('canvas');
   const ctx = canvas.getContext('2d');
@@ -425,15 +426,34 @@ function startOperations() {
       return;
     }
     if (button.hasAttribute('data-tiktok-share') && campaignShareFile) {
+      if (button.disabled) return;
       const caption = document.querySelector('#campaign-caption').value;
       const title = document.querySelector('#tiktok-title').value.trim();
-      // Start copying without losing the user activation needed by share().
-      const copied = navigator.clipboard?.writeText(caption).then(() => true, () => false);
+      const contents = [title,caption].filter(Boolean).join('\n\n');
+      button.disabled = true;
+      let copied = false;
       try {
-        await navigator.share({files:[campaignShareFile],title,text:caption});
-        if (!await copied) notify('النسخ التلقائي ما اشتغل. استخدم زر نسخ الوصف.');
+        if (button.dataset.copiedText !== contents || !contents) {
+          await navigator.clipboard.writeText(contents);
+          button.dataset.copiedText = contents;
+        }
+        copied = true;
+      } catch {
+        notify('تعذّر النسخ. استخدم نسخ العنوان أو نسخ الوصف.');
+      }
+      try {
+        if (navigator.userActivation?.isActive === false) {
+          if (copied) notify('اننسخ العنوان والوصف. اضغط المشاركة مرة ثانية لإرسال الصورة.');
+          return;
+        }
+        await navigator.share({files:[campaignShareFile]});
+        delete button.dataset.copiedText;
+        if (copied) notify('تم نسخ العنوان والوصف سوا.');
       } catch (error) {
-        if (error.name !== 'AbortError') notify('تعذّرت المشاركة. نزّل الصورة وافتح تيك توك.');
+        if (error.name !== 'AbortError') notify(copied ?
+          'اننسخ النص. جرّب المشاركة مرة ثانية أو نزّل الصورة.' : 'تعذّرت المشاركة. نزّل الصورة.');
+      } finally {
+        button.disabled = false;
       }
       return;
     }
@@ -451,6 +471,12 @@ function startOperations() {
         const data = new FormData(form);
         campaignDetails(data.get('product'));
         const draft = {...Object.fromEntries(data),id:operationsId()};
+        const preview = document.querySelector('#campaign-preview');
+        const title = preview.querySelector('#tiktok-title');
+        if (draft.platform === 'تيك توك' && title && preview.dataset.product === draft.product) {
+          draft.title = title.value;
+          draft.caption = preview.querySelector('#campaign-caption').value;
+        }
         saveOperations({...operations,campaigns:[draft,...operations.campaigns]});
         render();
         notify('تم حفظ المسودة.');
@@ -465,7 +491,7 @@ function startOperations() {
           notify('اختار منصة جديدة لهالمسودة.');
           return;
         }
-        displayCampaign(new FormData(form));
+        displayCampaign(new FormData(form),draft);
       }
     } catch (error) { notify(error.message); }
   });

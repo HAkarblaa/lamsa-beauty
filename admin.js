@@ -54,6 +54,38 @@ function categoryOptions(selected = '', placeholder = '') {
   ).join('');
 }
 
+function quickProductForm() {
+  return `<form class="panel narrow" data-content="quick-product">
+    <h2>إضافة منتج سريع</h2>
+    <label>اسم المنتج<input name="name" maxlength="80" required></label>
+    <label>كلفة الشراء للأدمن<input name="purchaseCost" type="number" min="0" max="1000000000" step="1" required></label>
+    <label>سعر البيع للزبون<input name="price" type="number" min="1" max="1000000000" step="1" required></label>
+    <label>العدد<input name="stock" type="number" min="0" max="1000000" step="1" required></label>
+    <div class="chips"><button type="submit">حفظ</button><a class="button secondary" href="#manage/products">إلغاء</a></div>
+  </form>`;
+}
+
+function saveQuickProduct(data) {
+  const name = String(data.get('name') || '').trim();
+  const fields = [['purchaseCost',0,1000000000],['price',1,1000000000],['stock',0,1000000]];
+  const product = {name,category:'',image:'quick-product-placeholder',quickAdded:true,publishedOn:[]};
+  for (const [key,min,max] of fields) {
+    const raw = data.get(key);
+    const value = Number(raw);
+    if (raw == null || raw === '' || !Number.isInteger(value) || value < min || value > max) {
+      notify('راجع الكلفة والسعر والعدد.');
+      return;
+    }
+    product[key] = value;
+  }
+  if (!name || name.length > 80) { notify('اكتب اسم المنتج.'); return; }
+  product.id = 'custom-' + crypto.randomUUID();
+  try { persistCatalog('products',[...products,product]); }
+  catch { notify('تعذّر الحفظ في المتصفح.'); return; }
+  location.hash = 'manage/products';
+  notify('تمت إضافة المنتج.');
+}
+
 function catalogManagement(kind, edit) {
   const list = catalogLists[kind];
   const copyId = kind === 'products' && edit?.startsWith('copy-') ? edit.slice(5) : '';
@@ -61,6 +93,7 @@ function catalogManagement(kind, edit) {
   const item = edit === undefined || edit === 'new' ? undefined : list[index];
   const base = '#manage/' + kind;
   const heading = `<a class="button secondary" href="#manage">‹ لوحة الإدارة</a><h1>${managementLabels[kind]}</h1>`;
+  if (kind === 'products' && edit === 'quick') return heading + quickProductForm();
   const alert = kind === 'products' && ['low','expiry','soon','expired'].includes(edit) ? edit : '';
   if (copyId) {
     const source = products.find(product => product.id === copyId);
@@ -81,7 +114,8 @@ function catalogManagement(kind, edit) {
     <option value="expiry"${alert === 'expiry' ? ' selected' : ''}>تنبيه الصلاحية</option>
     <option value="soon"${alert === 'soon' ? ' selected' : ''}>قريب من انتهاء الصلاحية</option>
     <option value="expired"${alert === 'expired' ? ' selected' : ''}>منتهي الصلاحية</option></select></label></div>` : '';
-  return heading + `<a class="button" href="${base}:new">إضافة ${{categories:'قسم',products:'منتج',banners:'إعلان'}[kind]}</a>` + filter +
+  return heading + `<a class="button" href="${base}:new">إضافة ${{categories:'قسم',products:'منتج',banners:'إعلان'}[kind]}</a>` +
+    (kind === 'products' ? ' <a class="button secondary" href="#manage/products:quick">إضافة منتج سريع</a>' : '') + filter +
     '<div id="admin-list">' + catalogRows(kind,'','',alert) + '</div>';
 }
 
@@ -107,7 +141,7 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
         ${item.brand ? `<div class="muted">${escape(item.brand)}</div>` : ''}
         ${productAlerts(item).includes('low') ? '<div class="muted">مخزون قليل</div>' : ''}
         ${item.purchaseCost == null ? '' : `<div><span>كلفة الشراء</span> · ${money(item.purchaseCost)}</div>`}
-        ${expiryBadge(item)}${publicationBadges(item)}` : ''}
+        ${item.quickAdded ? '<span class="status">إضافة سريعة</span>' : ''}${expiryBadge(item)}${publicationBadges(item)}` : ''}
       </div><div class="admin-actions">
       <a class="button secondary" href="#manage/${kind}:${id}">${['soon','expired'].includes(alert) ? 'تعديل الصلاحية' : 'تعديل'}</a>
       ${kind === 'products' ? `<a class="button secondary" href="#manage/products:copy-${id}">نسخ المنتج</a> <a class="button secondary" href="#operations/marketing:${id}">تجهيز للنشر</a>` : ''}
@@ -122,8 +156,8 @@ function catalogForm(kind, item, index, copyId = '') {
   const name = isCategory ? item?.[1] : item?.name ?? item?.title;
   const image = isCategory ? item?.[2] || item?.[0] : item?.image;
   const selected = isBanner ? item?.route.split('/')[1] : item?.category;
-  const category = isCategory ? '' : `<label>القسم<select name="category" required>${categoryOptions(selected,
-    '<option value="">اختار القسم</option>')}</select></label>`;
+  const category = isCategory ? '' : `<label>القسم<select name="category" ${item?.quickAdded && !item.category && kind === 'products' ? '' : 'required'}>${categoryOptions(selected,
+    item?.quickAdded && !item.category && kind === 'products' ? '<option value="">بدون قسم</option>' : '<option value="">اختار القسم</option>')}</select></label>`;
   const extra = isCategory ? '' : isBanner ? `<label>نص زر الإعلان<input name="copy" maxlength="40" required value="${escape(item?.copy || '')}"></label>` :
     `<label>سعر البيع للزبون بالدينار العراقي<input name="price" type="number" min="1" max="1000000000" value="${item?.price ?? ''}" required></label>
     <label>السعر قبل الخصم (اختياري)<input name="oldPrice" type="number" min="1" max="1000000000" value="${item?.old > item?.price ? item.old : ''}"></label>
@@ -217,6 +251,7 @@ async function readCatalogImage(file) {
 async function saveCatalogItem(form, data) {
   if (!previewAsManager) return;
   const kind = form.dataset.content;
+  if (kind === 'quick-product') { saveQuickProduct(data); return; }
   const index = form.dataset.index === '' ? -1 : Number(form.dataset.index);
   const list = catalogLists[kind];
   const previous = list[index];

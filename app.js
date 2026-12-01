@@ -73,7 +73,8 @@ function cards(items) {
   return items.length ? '<div class="grid product-grid">' + items.map(p =>
     '<article class="card product-card"><a href="#product/' + p.id + '">' +
     '<span class="depth-photo">' + photo(p.image,productName(p)) + '</span>' +
-    '<strong>' + escape(productName(p)) + '</strong></a><span class="price">' + money(p.price) +
+    '<strong>' + escape(productName(p)) + '</strong></a>' +
+    (p.quickAdded ? '<small class="status">إضافة سريعة</small>' : '') + '<span class="price">' + money(p.price) +
     (p.old > p.price ? '<del>' + money(p.old) + '</del><small class="product-discount">−' + Math.round((1-p.price/p.old)*100) + '%</small>' : '') +
     '</span>' + ((p.variants?.length || p.shades?.length) && availableStock(p) > 0
       ? '<button type="button" class="card-action" data-quick-add="' + p.id + '">اختاري الدرجة</button>'

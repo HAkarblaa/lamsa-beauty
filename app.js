@@ -22,6 +22,10 @@ let state;
 try { state = {...initial, ...JSON.parse(localStorage.getItem(key))}; }
 catch { state = {...initial}; }
 let checkoutDraft = null;
+const activeProductIds = new Set(products.map(product => product.id));
+state.cart = state.cart.filter(line => activeProductIds.has(line.id));
+state.favorites = state.favorites.filter(id => activeProductIds.has(id));
+state.coupon = false;
 let slide = 0;
 let timer;
 let noticeTimer;
@@ -241,8 +245,7 @@ function cart() {
       ' <button class="secondary" data-quantity="' + i + '/-1" aria-label="تقليل الكمية">−</button><br>' +
       '<button class="secondary" data-remove="' + i + '">حذف</button></div></div>';
   }).join('');
-  return '<a class="button secondary" href="#home">رجوع</a><h1>السلة</h1>' + lines + '<form class="panel" id="coupon"><label>رمز الخصم<input name="coupon" placeholder="BEAUTY10" ' +
-    (state.coupon ? 'value="BEAUTY10"' : '') + '></label><button>تطبيق</button></form>' + summary() +
+  return '<a class="button secondary" href="#home">رجوع</a><h1>السلة</h1>' + lines + summary() +
     '<div class="purchase-bar row"><div><strong>الإجمالي</strong><br>' + money(totals().total) +
     '</div><a class="button" href="#checkout">إكمال الطلب</a></div>';
 }
@@ -355,7 +358,7 @@ function render(scroll = false) {
   view.innerHTML = Object.hasOwn(pages,path) ? pages[path]() : '<h1>الصفحة غير موجودة</h1><a href="#home">الرئيسية</a>';
   if (path === 'home') {
     updateBanner();
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => {
+    if (banners.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => {
       if (!document.hidden && !document.querySelector('#home-content').matches(':focus-within')) {
         slide = (slide+1) % banners.length;
         updateBanner();
@@ -469,11 +472,6 @@ view.addEventListener('submit', event => {
     saveCatalogItem(form,data);
   } else if (form.id === 'add-form') {
     addProduct(form.dataset.product,data.get('shade'),Number(data.get('qty')));
-  } else if (form.id === 'coupon') {
-    state.coupon = data.get('coupon').trim().toUpperCase() === 'BEAUTY10';
-    save();
-    render();
-    notify(state.coupon ? 'تم تطبيق خصم 10%' : 'رمز الخصم غير صالح');
   } else if (form.id === 'checkout' && state.cart.length) {
     checkoutDraft = Object.fromEntries(['name','phone','province','address'].map(field => [field,data.get(field).trim()]));
     if (!checkoutDraft.name || !checkoutDraft.address) { notify('أكمل الاسم والعنوان.'); return; }
@@ -518,6 +516,7 @@ view.addEventListener('submit', event => {
     if (order.status === 'cancelled' && status !== 'cancelled' && (order.items || []).some(line =>
       {
         const product = products.find(product => product.id === line.id);
+        if (!product) return true;
         const shade = stockScope(product,line);
         return order.items.reduce((qty,item) => qty + (item.id === line.id && (shade === undefined || item.shade === shade) ? item.qty : 0),0) >
           availableStock(product,shade);

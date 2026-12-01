@@ -186,3 +186,30 @@ nav a:active,
 #expiry-bell{color:var(--rose)}
 nav>a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:49px}
 nav>a[aria-current] .ui-icon{stroke-width:2.2}
+
+.operations-heading{
+  padding:14px 18px;
+  border-radius:15px;
+  background:linear-gradient(125deg,#64152e,#962849);
+  color:#fff8f6;
+}
+.operation-entry{border-color:#e9c7ce}
+.operation-entry .row{gap:10px;flex-wrap:wrap}
+.operation-entry a{display:inline-block;margin-top:8px;color:var(--rose);text-decoration:underline}
+[data-operation-error]{color:#981c37}
+[data-operation-error]:empty,#invoice-total:empty{display:none}
+#campaign-art{display:block;width:100%;max-height:540px;object-fit:contain;border-radius:12px}
+@media print{
+  body:has(#operations-report) header,body:has(#operations-report) nav,body:has(#operations-report) .no-print,
+  body:has(#operations-report) #notice, #operations-report a{display:none}
+  #operations-report .panel{break-inside:avoid}
+}
+
+.shop-title{text-align:center;color:#64152e}
+.home-delivery{margin-block:14px;background:linear-gradient(115deg,#fae5e9,#f0ccd6)}
+#view[data-page=categories] .categories{grid-template-columns:repeat(2,minmax(0,1fr))}
+#view[data-page=categories] .category-card strong{background:#f8e1e7;border-radius:9px;margin-block:4px}
+#view[data-page=cart] .cart-product{gap:14px}
+.cart-product .thumb{width:clamp(64px,19vw,115px);height:auto;aspect-ratio:1;border-radius:13px}
+#view[data-page=checkout] .panel,#view[data-page=review] .panel{border-color:#e8cdd6}
+#view[data-page=checkout] h1,#view[data-page=login] h1,#view[data-page=account] h1{text-align:center}

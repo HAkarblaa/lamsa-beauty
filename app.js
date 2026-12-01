@@ -48,7 +48,7 @@ function route() {
 function updateNavigation() {
   const {path} = route();
   const tab = ({shop:'categories',product:'categories',checkout:'cart',review:'cart',login:'account',signup:'account',
-    orders:'account',manage:'account','expiry-notifications':'account',profile:'account',settings:'account',order:'account'})[path] || path;
+    orders:'account',manage:'account',operations:'account','expiry-notifications':'account',profile:'account',settings:'account',order:'account'})[path] || path;
   document.querySelectorAll('nav a').forEach(link => {
     if (link.hash === '#' + tab) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
@@ -107,9 +107,9 @@ function updateBanner() {
 }
 function home() {
   const recent = products.filter(p => productVisible(p)).reverse().slice(0,6);
-  return searchBox() + '<div id="home-content"><div id="banner"></div><div class="dots" aria-label="العروض">' +
+  return '<h1 class="shop-title">الرئيسية</h1>' + searchBox() + '<div id="home-content"><div id="banner"></div><div class="dots" aria-label="العروض">' +
     banners.map((_,i) => '<button data-slide="' + i + '" aria-label="عرض ' + (i+1) + '"></button>').join('') +
-    '</div><div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + categoryCards() +
+    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div><div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + categoryCards() +
     '<div class="row"><h2>وصل حديثاً</h2><a href="#shop">عرض الكل</a></div>' + cards(recent) +
     '<div class="row"><h2>عروض مميزة</h2><a href="#shop/offers">عرض الكل</a></div>' +
     cards(products.filter(p => p.old || p.category === 'offers')) + '</div><div id="results" hidden></div>';
@@ -223,7 +223,7 @@ function cart() {
   if (!state.cart.length) return '<h1>السلة</h1><p class="panel">سلتك فارغة.</p><a class="button" href="#categories">تسوّقي الآن</a>';
   const lines = state.cart.map((line,i) => {
     const p = products.find(item => item.id === line.id);
-    return '<div class="panel row">' + photo(p.image,p.name,'thumb') + '<div class="grow"><strong>' + escape(productName(p)) +
+    return '<div class="panel row cart-product">' + photo(p.image,p.name,'thumb') + '<div class="grow"><strong>' + escape(productName(p)) +
       '</strong><br>' + escape(line.shade) + '<br>' + money(p.price*line.qty) + '</div><div>' +
       '<button class="secondary" data-quantity="' + i + '/1" aria-label="زيادة الكمية">+</button> ' + format.format(line.qty) +
       ' <button class="secondary" data-quantity="' + i + '/-1" aria-label="تقليل الكمية">−</button><br>' +
@@ -332,12 +332,14 @@ function storeBackground() {
 }
 function render(scroll = false) {
   const {path,param} = route();
+  view.dataset.page = path;
   clearInterval(timer);
   const pages = {home, categories:() => '<h1>الأقسام</h1><div class="strip">توصيل لكل المحافظات</div><br>' + categoryCards(),
     shop:() => shop(param), product:() => detail(param), cart, checkout, review:reviewOrder, login:() => login(), signup:() => login(true),
     account, profile, settings, manage:() => managementPage(param), favorites:() => '<h1>المفضلة</h1>' + cards(products.filter(p => productVisible(p) && state.favorites.includes(p.id))),
     orders:() => orderContent(), order:() => orderContent(param)};
   pages['expiry-notifications'] = expiryNotifications;
+  pages.operations = () => operationsPage(param);
   view.innerHTML = Object.hasOwn(pages,path) ? pages[path]() : '<h1>الصفحة غير موجودة</h1><a href="#home">الرئيسية</a>';
   if (path === 'home') {
     updateBanner();
@@ -612,4 +614,5 @@ languageSelect.addEventListener('change', () => {
     languageSelect.value = language;
   }
 });
+startOperations();
 render();

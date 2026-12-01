@@ -25,6 +25,8 @@ function managementPage(param = '') {
     ['manage/products','المنتجات',products.length + ' منتج'],
     ['manage/banners','أشرطة الإعلانات',banners.length + ' إعلان'],
     ['orders','الطلبات',pending + ' طلب قيد المتابعة'],
+    ['operations','المحاسبة وإدارة المخازن','فواتير ومخزون وصندوق وأرباح'],
+    ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],
     ['settings','إعدادات المتجر','الاسم والتواصل والتوصيل']
   ];
   const preview = new URL(location.href);

@@ -283,15 +283,22 @@ function marketingPage() {
       ${c.schedule ? '<br><bdi>' + escape(c.schedule.replace('T',' ')) + '</bdi>' : ''}</span>
       <button type="button" class="secondary" data-campaign-open="${c.id}">فتح المسودة</button></div>`).join('') || '<p>ماكو مسودات.</p>'}`;
 }
+let campaignShareFile = null;
+
 function displayCampaign(data) {
+  campaignShareFile = null;
   const {product,url,text} = campaignDetails(data.get('product'));
   const host = document.querySelector('#campaign-preview');
+  const tiktok = data.get('platform') === 'تيك توك';
   host.innerHTML = `<div class="panel narrow"><h2>معاينة الإعلان</h2>
     <canvas id="campaign-art" aria-label="صورة الإعلان"></canvas>
     <label>نص المنشور<textarea rows="5" readonly id="campaign-caption">${escape(text)}</textarea></label>
     <div class="chips"><a class="button" href="${escape(url)}" target="_blank" rel="noopener">رابط الطلب</a>
     <button type="button" class="secondary" data-campaign-copy>نسخ النص</button>
-    <button type="button" class="secondary" data-campaign-download disabled>تنزيل الصورة</button></div></div>`;
+    <button type="button" class="secondary" data-campaign-download disabled>تنزيل الصورة</button>
+    ${tiktok ? '<button type="button" data-tiktok-share hidden>مشاركة الصورة إلى تيك توك</button>' +
+      '<a class="button secondary" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer">فتح تيك توك</a>' : ''}</div>
+    ${tiktok ? '<p class="muted">إذا ظهر تيك توك بقائمة المشاركة، اختاره وراجع المنشور قبل النشر. إذا ما ظهر، نزّل الصورة وانسخ النص وارفعها من تطبيق تيك توك.</p>' : ''}</div>`;
   const canvas = host.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const story = data.get('format') === 'story';
@@ -311,7 +318,16 @@ function displayCampaign(data) {
     ctx.font = 'bold 65px Arial';ctx.fillText(product.name,540,canvas.height-180,960);
     ctx.font = 'bold 61px Arial';ctx.fillText(format.format(product.price) + ' د.ع',540,canvas.height-88,960);
     const download = host.querySelector('[data-campaign-download]');
-    if (download && canvas.isConnected) download.disabled = false;
+    if (!canvas.isConnected || !download) return;
+    download.disabled = false;
+    if (!tiktok || !navigator.share || !navigator.canShare) return;
+    canvas.toBlob(blob => {
+      if (!blob || !canvas.isConnected) return;
+      const file = new File([blob],'lamsa-beauty-tiktok.png',{type:'image/png'});
+      if (!navigator.canShare({files:[file]})) return;
+      campaignShareFile = file;
+      host.querySelector('[data-tiktok-share]').hidden = false;
+    },'image/png');
   };
   art.onerror = () => notify('تعذّر فتح صورة المنتج.');
   const img = document.createElement('template');
@@ -371,6 +387,14 @@ function startOperations() {
       const caption = document.querySelector('#campaign-caption');
       try { await navigator.clipboard.writeText(caption.value);notify('تم نسخ النص.'); }
       catch { caption.focus();caption.select(); }
+    }
+    if (button.hasAttribute('data-tiktok-share') && campaignShareFile) {
+      try {
+        await navigator.share({files:[campaignShareFile]});
+      } catch (error) {
+        if (error.name !== 'AbortError') notify('تعذّرت المشاركة. نزّل الصورة وافتح تيك توك.');
+      }
+      return;
     }
     if (button.hasAttribute('data-campaign-download')) {
       const link = document.createElement('a');

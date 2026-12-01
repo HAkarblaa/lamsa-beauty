@@ -6,15 +6,29 @@ function publicationBadges(product) {
 }
 const contentKey = 'lamsa-custom-content-v2';
 const catalogLists = {categories, products, banners};
+function withoutDemoItems(kind, items, accountingProductIds = new Set()) {
+  if (kind === 'products') {
+    return items.filter(item => accountingProductIds.has(item.id) ||
+      !demoProducts.some(seed => seed.id === item.id && Object.keys(item).length === Object.keys(seed).length &&
+        Object.keys(seed).every(key => JSON.stringify(item[key]) === JSON.stringify(seed[key]))));
+  }
+  if (kind === 'banners') {
+    return items.filter(item => !demoBanners.some(seed => Object.keys(item).length === Object.keys(seed).length &&
+      Object.keys(seed).every(key => item[key] === seed[key])));
+  }
+  return items;
+}
 try {
   const saved = JSON.parse(localStorage.getItem(contentKey));
   const previous = saved ? null : JSON.parse(localStorage.getItem('lamsa-custom-content-v1'));
+  const book = JSON.parse(localStorage.getItem('lamsa-operations-v1'));
+  const inventoryIds = new Set((book?.batches || []).map(batch => batch.product));
   for (const [kind, list] of Object.entries(catalogLists)) {
-    if (Array.isArray(saved?.[kind])) list.splice(0, list.length, ...saved[kind]);
-    else if (Array.isArray(previous?.[kind])) list.push(...previous[kind]);
+    if (Array.isArray(saved?.[kind])) list.splice(0, list.length, ...withoutDemoItems(kind,saved[kind],inventoryIds));
+    else if (Array.isArray(previous?.[kind])) list.push(...withoutDemoItems(kind,previous[kind],inventoryIds));
   }
 } catch {
-  // The bundled catalog is available when browser storage cannot be read.
+  // Keep the base categories if saved content cannot be read.
 }
 const managementLabels = {categories:'الأقسام', products:'المنتجات', banners:'أشرطة الإعلانات'};
 const imageTypes = 'image/jpeg,image/png,image/webp,image/avif';

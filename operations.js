@@ -3,11 +3,31 @@ let operations = {batches:[], entries:[], campaigns:[]};
 try { operations = JSON.parse(localStorage.getItem(operationsKey)) || operations; } catch {}
 const warehouseNames = {main:'المخزن الرئيسي', branch:'الفرع'};
 const entryNames = {
-  opening:'رصيد افتتاحي', purchase:'شراء', sale:'بيع', transfer:'تحويل مخزني', count:'تسوية جرد',
+  opening:'رصيد افتتاحي للصندوق', stockOpening:'رصيد افتتاحي للمخزن', purchase:'شراء', sale:'بيع', transfer:'تحويل مخزني', count:'تسوية جرد',
   return:'مرتجع بيع', expense:'مصروف', withdrawal:'سحب المالك', receipt:'وصل قبض', payment:'وصل دفع'
 };
 const localDay = () => new Date(Date.now() + 3 * 3600000).toISOString().slice(0,10);
 const operationsId = () => crypto.randomUUID();
+
+// The opening snapshot commits with the product. Ledger writes retain the entry
+// as its idempotency marker even if the original batch is sold or transferred.
+function recordProductOpening(product, qty) {
+  product.accountingOpening = {qty,cost:product.purchaseCost,expiry:product.expiry || '',day:localDay()};
+}
+
+function includeProductOpenings(book, catalog = products) {
+  const recorded = new Set(book.entries.map(entry => entry.id));
+  for (const product of catalog) {
+    const opening = product.accountingOpening;
+    const id = 'stock-opening:' + product.id;
+    if (!opening || recorded.has(id)) continue;
+    const {qty,cost,expiry,day} = opening;
+    if (qty > 0) book.batches.push({product:product.id,warehouse:'main',qty,cost,expiry,date:day});
+    book.entries.unshift({id,kind:'stockOpening',day,product:product.id,name:product.name,warehouse:'main',qty});
+    recorded.add(id);
+  }
+  return book;
+}
 
 function operationTotals(entries) {
   return entries.reduce((totals,e) => {
@@ -42,7 +62,7 @@ function takeBatches(batches, product, warehouse, qty, day, includeExpired = fal
 }
 
 function applyOperation(book, kind, data, id = operationsId(), day = localDay()) {
-  if (!Object.hasOwn(entryNames,kind)) throw new Error('العملية غير معروفة.');
+  if (!Object.hasOwn(entryNames,kind) || kind === 'stockOpening') throw new Error('العملية غير معروفة.');
   const product = products.find(p => p.id === data.get('product'));
   const party = (data.get('party') || '').trim();
   const warehouse = data.get('warehouse');
@@ -158,12 +178,13 @@ const operationsLinks = [
 ];
 function operationsPage(param = '') {
   if (!previewAsManager) return '<a href="#home">الرئيسية</a>';
+  includeProductOpenings(operations);
   const [kind, invoice] = param.split(':');
   const totals = operationTotals(operations.entries);
   const heading = '<a class="button secondary no-print" href="#' + (kind ? 'operations' : 'manage') + '">رجوع</a>';
   if (!kind) return heading + '<h1 class="operations-heading">المحاسبة وإدارة المخازن</h1><div class="admin-grid">' +
     operationsLinks.map(([id,label,description]) => `<a class="panel admin-tile" href="#operations/${id}"><strong>${label}</strong><span>${description}</span></a>`).join('') +
-    '</div><p class="muted">سجل محلي تجريبي. أرصدة المخازن تبدأ من فواتير الشراء أو الجرد. طلبات الموقع تبقى في إدارة الطلبات.</p>';
+    '</div><p class="muted">سجل محلي تجريبي. رصيد المنتج الجديد يدخل المخزن الرئيسي كرصيد افتتاحي. طلبات الموقع تبقى في إدارة الطلبات.</p>';
   if (kind === 'invoice') {
     const entry = operations.entries.find(e => e.id === invoice && ['purchase','sale'].includes(e.kind));
     if (!entry) return heading + '<p>الفاتورة غير موجودة.</p>';
@@ -188,7 +209,7 @@ function operationsPage(param = '') {
   if (kind === 'reports') return heading + '<h1 class="operations-heading">التقارير والأرباح</h1>' +
     '<label class="no-print">الفترة <select id="operations-period"><option value="all">كل الفترات</option><option value="today">اليوم</option></select></label>' +
     '<button class="no-print" type="button" data-operation-print>طباعة / حفظ PDF</button><div id="operations-report">' + operationsReport('all') + '</div>';
-  if (!Object.hasOwn(entryNames,kind)) return heading;
+  if (!Object.hasOwn(entryNames,kind) || kind === 'stockOpening') return heading;
   return heading + '<h1 class="operations-heading">' + entryNames[kind] + '</h1>' + operationForm(kind,invoice);
 }
 
@@ -438,7 +459,7 @@ function startOperations() {
     }
     if (!form.dataset.operation) return;
     try {
-      const next = structuredClone(operations);
+      const next = includeProductOpenings(structuredClone(operations));
       const entry = applyOperation(next,form.dataset.operation,new FormData(form));
       saveOperations(next);
       location.hash = 'operations/' + (['receipt','payment','opening','expense','withdrawal'].includes(entry.kind) ? 'cash' : 'reports');

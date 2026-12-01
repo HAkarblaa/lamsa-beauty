@@ -80,6 +80,7 @@ function saveQuickProduct(data) {
   }
   if (!name || name.length > 80) { notify('اكتب اسم المنتج.'); return; }
   product.id = 'custom-' + crypto.randomUUID();
+  recordProductOpening(product,product.stock);
   try { persistCatalog('products',[...products,product]); }
   catch { notify('تعذّر الحفظ في المتصفح.'); return; }
   location.hash = 'manage/products';
@@ -313,6 +314,7 @@ async function saveCatalogItem(form, data) {
       if (item.variants.length && state.cart.some(line => line.id === item.id && availableStock(item,line.shade) < cartQuantity(item.id,line.shade))) {
         throw new Error('كمية الدرجة أقل من الكمية الموجودة بالسلة.');
       }
+      if (!previous) recordProductOpening(item,stock);
       if (file?.size) delete item.detail;
     } else {
       item = {title:name,copy,image,route:'shop/' + category};

@@ -261,7 +261,7 @@ function operationForm(kind, invoice) {
     <a href="#operations" class="button secondary">إلغاء</a></div></form>`;
 }
 
-const campaignPlatforms = ['فيسبوك','إنستغرام','تيك توك','واتساب','سناب شات'];
+const campaignPlatforms = ['تيك توك','إنستغرام','فيسبوك'];
 function campaignDetails(id) {
   const product = products.find(p => p.id === id && productVisible(p));
   if (!product) throw new Error('اختار منتج ظاهر بالمتجر.');
@@ -273,7 +273,7 @@ function campaignDetails(id) {
 function marketingPage() {
   return `<h1 class="operations-heading">من المنتج إلى المنشور</h1>
   <form class="panel narrow" id="campaign-form">${productSelect()}
-    <label>المنصة<select name="platform">${campaignPlatforms.map(name => '<option>' + name + '</option>').join('')}</select></label>
+    <label>المنصة<select name="platform" required>${campaignPlatforms.map(name => '<option>' + name + '</option>').join('')}</select></label>
     <label>التنسيق<select name="format"><option value="post">منشور مربع</option><option value="story">ستوري عمودي</option></select></label>
     <label>موعد النشر المقترح<input type="datetime-local" name="schedule"></label>
     <button>جهّز المعاينة</button> <button type="button" class="secondary" data-campaign-save>حفظ مسودة</button>
@@ -459,7 +459,13 @@ function startOperations() {
       if (button.dataset.campaignOpen) {
         const draft = operations.campaigns.find(c => c.id === button.dataset.campaignOpen);
         if (!draft) return;
-        for (const field of ['product','platform','format','schedule']) form.elements[field].value = draft[field];
+        for (const field of ['product','format','schedule']) form.elements[field].value = draft[field];
+        form.elements.platform.value = campaignPlatforms.includes(draft.platform) ? draft.platform : '';
+        if (!form.elements.platform.value) {
+          form.elements.platform.focus();
+          notify('اختار منصة جديدة لهالمسودة.');
+          return;
+        }
         displayCampaign(new FormData(form));
       }
     } catch (error) { notify(error.message); }

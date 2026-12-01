@@ -1,4 +1,4 @@
-const categories = [
+const demoCategories = [
   ['face', 'مكياج الوجه'], ['eyes', 'العيون'], ['lips', 'الشفاه'],
   ['skin', 'العناية بالبشرة'], ['brushes', 'الفرش والأدوات'], ['offers', 'العروض']
 ];
@@ -20,6 +20,7 @@ const demoBanners = [
   {title:'فرش وأدوات المكياج', copy:'تسوّقي الأدوات', image:'brushes', route:'shop/brushes'}
 ];
 
+const categories = [];
 const products = [];
 const banners = [];
 

@@ -7,6 +7,10 @@ function publicationBadges(product) {
 const contentKey = 'lamsa-custom-content-v2';
 const catalogLists = {categories, products, banners};
 function withoutDemoItems(kind, items, accountingProductIds = new Set()) {
+  if (kind === 'categories') {
+    return items.filter(item => !demoCategories.some(([id,name]) =>
+      item[0] === id && item[1] === name && (!item[2] || item[2] === id) && !item[3]));
+  }
   if (kind === 'products') {
     return items.filter(item => accountingProductIds.has(item.id) ||
       !demoProducts.some(seed => seed.id === item.id && Object.keys(item).length === Object.keys(seed).length &&
@@ -28,7 +32,7 @@ try {
     else if (Array.isArray(previous?.[kind])) list.push(...withoutDemoItems(kind,previous[kind],inventoryIds));
   }
 } catch {
-  // Keep the base categories if saved content cannot be read.
+  // Start with an empty catalog if saved content cannot be read.
 }
 const managementLabels = {categories:'الأقسام', products:'المنتجات', banners:'أشرطة الإعلانات'};
 const imageTypes = 'image/jpeg,image/png,image/webp,image/avif';
@@ -211,7 +215,8 @@ function catalogForm(kind, item, index, copyId = '') {
     ${category}${extra}${image ? photo(image,'الصورة الحالية','thumb') : ''}
     <label>${image ? 'استبدال الصورة' : 'الصورة الرئيسية'}<input name="image" type="file" accept="${imageTypes}" ${item ? '' : 'required'}></label>
     ${kind === 'products' ? `<section class="panel" data-product-post-art="${escape(image || '')}">
-      <h3>صور النشر التلقائية</h3><p data-post-art-message role="status"></p>
+      <h3>صور النشر التلقائية</h3>
+      <label><input type="checkbox" name="keepOriginalPhoto"> إبقاء خلفية الصور المرفوعة</label><p data-post-art-message role="status"></p>
       <div class="product-post-formats">${[['square','مربعة','1080 × 1080'],['vertical','عمودية','1080 × 1920']].map(([key,label,size]) =>
         `<div><strong>${label} · <bdi>${size}</bdi></strong><canvas data-post-format="${key}" hidden></canvas>
         <button type="button" class="secondary" data-post-download="${key}" disabled>تنزيل الصورة</button></div>`
@@ -243,7 +248,65 @@ function moveCatalogItem(value) {
   catch { notify('تعذّر حفظ الترتيب.'); return; }
   render();
 }
-async function readCatalogImage(file) {
+function cleanProductBackground(pixels,width,height) {
+  const size = width * height;
+  if (width < 20 || height < 20) return null;
+  const corners = [0,width-1,size-width,size-1];
+  const color = [0,1,2].map(channel => corners.reduce((sum,i) => sum + pixels[i*4+channel],0)/4);
+  const close = i => pixels[i*4+3] < 20 || color.every((value,channel) => Math.abs(value-pixels[i*4+channel]) <= 32);
+  if (!corners.every(close)) return null;
+  const visited = new Uint8Array(size);
+  const queue = new Int32Array(size);
+  let end = 0;
+  function enqueue(i) {
+    if (!visited[i] && close(i)) {
+      visited[i] = 1;
+      queue[end++] = i;
+    }
+  }
+  for (let x=0;x<width;x++) { enqueue(x); enqueue(size-width+x); }
+  for (let y=1;y<height-1;y++) { enqueue(y*width); enqueue(y*width+width-1); }
+  for (let start=0;start<end;start++) {
+    const i = queue[start], x = i % width;
+    if (x > 0) enqueue(i-1);
+    if (x < width-1) enqueue(i+1);
+    if (i >= width) enqueue(i-width);
+    if (i < size-width) enqueue(i+width);
+  }
+  if (end < size * .12 || end > size * .93) return null;
+  let left = width, top = height, right = -1, bottom = -1;
+  for (let i=0;i<size;i++) {
+    if (visited[i] || pixels[i*4+3] < 20) continue;
+    const x = i % width, y = Math.floor(i/width);
+    left = Math.min(left,x); right = Math.max(right,x);
+    top = Math.min(top,y); bottom = Math.max(bottom,y);
+  }
+  if (right-left < width*.08 || bottom-top < height*.08) return null;
+  for (let i=0;i<end;i++) pixels[queue[i]*4+3] = 0;
+  return [left,top,right-left+1,bottom-top+1];
+}
+
+function finishProductPhoto(source) {
+  const ctx = source.getContext('2d');
+  const pixels = ctx.getImageData(0,0,source.width,source.height);
+  const bounds = cleanProductBackground(pixels.data,source.width,source.height);
+  if (!bounds) return source;
+  ctx.putImageData(pixels,0,0);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 900;
+  const target = canvas.getContext('2d');
+  const background = target.createLinearGradient(0,0,900,900);
+  background.addColorStop(0,'#fffaf7');
+  background.addColorStop(1,'#f5e5e8');
+  target.fillStyle = background;
+  target.fillRect(0,0,900,900);
+  const scale = 736 / Math.max(bounds[2],bounds[3]);
+  const width = bounds[2]*scale, height = bounds[3]*scale;
+  target.drawImage(source,...bounds,(900-width)/2,(900-height)/2,width,height);
+  return canvas;
+}
+
+async function readCatalogImage(file, enhance = false) {
   const allowed = ['image/jpeg','image/png','image/webp','image/avif'];
   if (!allowed.includes(file?.type) || file.size > 10000000) {
     throw new Error('اختار صورة JPG أو PNG أو WebP أو AVIF بحجم أقصى 10 MB.');
@@ -257,7 +320,7 @@ async function readCatalogImage(file) {
     canvas.width = Math.max(1,Math.round(bitmap.width * scale));
     canvas.height = Math.max(1,Math.round(bitmap.height * scale));
     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-    return canvas.toDataURL('image/webp',0.82);
+    return (enhance ? finishProductPhoto(canvas) : canvas).toDataURL('image/webp',0.82);
   } finally {
     bitmap.close();
   }
@@ -284,7 +347,8 @@ async function saveCatalogItem(form, data) {
   try {
     const file = data.get('image');
     const isCategory = kind === 'categories';
-    const image = file?.size ? await readCatalogImage(file)
+    const enhance = kind === 'products' && !data.has('keepOriginalPhoto');
+    const image = file?.size ? await readCatalogImage(file,enhance)
       : isCategory ? source?.[2] || source?.[0] : source?.image;
     if (!image) throw new Error('اختار صورة رئيسية.');
     const id = 'custom-' + crypto.randomUUID();
@@ -294,7 +358,7 @@ async function saveCatalogItem(form, data) {
     } else if (kind === 'products') {
       const files = data.getAll('gallery').filter(file => file.size);
       if (files.length > 3) throw new Error('اختار 3 صور إضافية كحد أقصى.');
-      const gallery = files.length ? await Promise.all(files.map(readCatalogImage)) : source?.gallery;
+      const gallery = files.length ? await Promise.all(files.map(file => readCatalogImage(file,enhance))) : source?.gallery;
       const price = Number(data.get('price'));
       const cost = Number(data.get('purchaseCost'));
       const stock = Number(data.get('stock'));

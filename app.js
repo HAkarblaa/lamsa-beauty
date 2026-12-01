@@ -121,7 +121,8 @@ function home() {
   const recent = products.filter(p => productVisible(p)).reverse().slice(0,6);
   return '<h1 class="shop-title">الرئيسية</h1>' + searchBox() + '<div id="home-content"><div id="banner"></div><div class="dots" aria-label="العروض">' +
     banners.map((_,i) => '<button data-slide="' + i + '" aria-label="عرض ' + (i+1) + '"></button>').join('') +
-    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div><div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + homeCategoryRail() +
+    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div>' +
+    (categories.length ? '<div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + homeCategoryRail() : '') +
     '<div class="row"><h2>وصل حديثاً</h2><a href="#shop">عرض الكل</a></div>' + cards(recent) +
     '<div class="row"><h2>عروض مميزة</h2><a href="#shop/offers">عرض الكل</a></div>' +
     cards(products.filter(p => p.old || p.category === 'offers')) + '</div><div id="results" hidden></div>';
@@ -203,7 +204,7 @@ function detail(id) {
     images.map(src => '<div class="depth-slide">' + photo(src,productName(p),'detail') + '</div>').join('') + '</div>' +
     (images.length > 1 ? '<div class="row gallery-controls"><button type="button" class="secondary" data-photo-step="-1" aria-label="الصورة السابقة">‹</button>' +
       '<button type="button" class="secondary" data-photo-step="1" aria-label="الصورة التالية">›</button></div>' : '');
-  return '<section class="narrow"><div class="chips"><a class="button secondary" href="#shop/' + p.category +
+  return '<section class="narrow"><div class="chips"><a class="button secondary" href="#shop' + (categories.some(([id]) => id === p.category) ? '/' + p.category : '') +
     '">رجوع</a>' + storeLink + '</div><h1>' + escape(productName(p)) + '</h1>' + gallery +
     '<div class="row"><h2>' + money(p.price) + (p.old > p.price ? ' <del>' + money(p.old) +
       '</del> <small class="product-discount">−' + Math.round((1-p.price/p.old)*100) + '%</small>' : '') + '</h2><button class="secondary" data-favorite="' + p.id +
@@ -349,7 +350,7 @@ function render(scroll = false) {
   const {path,param} = route();
   view.dataset.page = path;
   clearInterval(timer);
-  const pages = {home, categories:() => '<h1>الأقسام</h1><div class="strip">توصيل لكل المحافظات</div><br>' + categoryCards(),
+  const pages = {home, categories:() => '<h1>الأقسام</h1>' + (categories.length ? categoryCards() : '<p class="panel">ماكو أقسام مضافة حالياً.</p>'),
     shop:() => shop(param), product:() => detail(param), cart, checkout, review:reviewOrder, login:() => login(), signup:() => login(true),
     account, profile, settings, manage:() => managementPage(param), favorites:() => '<h1>المفضلة</h1>' + cards(products.filter(p => productVisible(p) && state.favorites.includes(p.id))),
     orders:() => orderContent(), order:() => orderContent(param)};
@@ -588,6 +589,8 @@ function showMenuSections(show) {
   menuSectionLinks.innerHTML = categories.map(category =>
     '<li><a href="#shop/' + category[0] + '">' + escape(categoryName(category)) + '</a></li>'
   ).join('');
+  if (!categories.length) menuSectionLinks.innerHTML = '<li>' +
+    (language === 'en' ? 'No categories yet.' : 'ماكو أقسام مضافة حالياً.') + '</li>';
   localize(menuSectionLinks);
 }
 menuCategories.addEventListener('click', () => showMenuSections(menuSectionLinks.hidden));

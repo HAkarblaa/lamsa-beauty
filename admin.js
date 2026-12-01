@@ -1,3 +1,9 @@
+const productPublicationPlatforms = {tiktok:'تيك توك',instagram:'إنستغرام',facebook:'فيسبوك'};
+function publicationBadges(product) {
+  return '<div class="chips">' + Object.entries(productPublicationPlatforms).map(([key,label]) =>
+    '<span class="status">' + label + ' · ' + (product.publishedOn?.includes(key) ? 'منشور' : 'غير منشور') + '</span>'
+  ).join('') + '</div>';
+}
 const contentKey = 'lamsa-custom-content-v2';
 const catalogLists = {categories, products, banners};
 try {
@@ -59,7 +65,7 @@ function catalogManagement(kind, edit) {
   if (copyId) {
     const source = products.find(product => product.id === copyId);
     if (!source) return heading + '<p>العنصر غير موجود.</p>';
-    const draft = {...source,id:'',barcode:'',expiry:'',stock:0,hidden:true,
+    const draft = {...source,id:'',barcode:'',expiry:'',stock:0,hidden:true,publishedOn:[],
       variants:source.variants?.map(variant => ({...variant,stock:0}))};
     return heading + '<a class="button secondary" href="#manage/products">رجوع</a>' + catalogForm(kind,draft,-1,copyId);
   }
@@ -101,10 +107,10 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
         ${item.brand ? `<div class="muted">${escape(item.brand)}</div>` : ''}
         ${productAlerts(item).includes('low') ? '<div class="muted">مخزون قليل</div>' : ''}
         ${item.purchaseCost == null ? '' : `<div><span>كلفة الشراء</span> · ${money(item.purchaseCost)}</div>`}
-        ${expiryBadge(item)}` : ''}
+        ${expiryBadge(item)}${publicationBadges(item)}` : ''}
       </div><div class="admin-actions">
       <a class="button secondary" href="#manage/${kind}:${id}">${['soon','expired'].includes(alert) ? 'تعديل الصلاحية' : 'تعديل'}</a>
-      ${kind === 'products' ? `<a class="button secondary" href="#manage/products:copy-${id}">نسخ المنتج</a>` : ''}
+      ${kind === 'products' ? `<a class="button secondary" href="#manage/products:copy-${id}">نسخ المنتج</a> <a class="button secondary" href="#operations/marketing:${id}">تجهيز للنشر</a>` : ''}
       ${kind === 'products' && ['soon','expired'].includes(alert) ? `<button type="button" class="secondary" data-expiry-hide="${id}">${item.hidden ? 'إظهار المنتج' : 'إخفاء المنتج'}</button>` : ''}${moves}</div></article>`;
   }).join('');
   return rows || '<p class="panel">ماكو عناصر للعرض.</p>';
@@ -120,9 +126,11 @@ function catalogForm(kind, item, index, copyId = '') {
     '<option value="">اختار القسم</option>')}</select></label>`;
   const extra = isCategory ? '' : isBanner ? `<label>نص زر الإعلان<input name="copy" maxlength="40" required value="${escape(item?.copy || '')}"></label>` :
     `<label>سعر البيع للزبون بالدينار العراقي<input name="price" type="number" min="1" max="1000000000" value="${item?.price ?? ''}" required></label>
-    <label>كلفة شراء المنتج للأدمن بالدينار العراقي<input name="purchaseCost" type="number" min="0" max="1000000000" value="${item?.purchaseCost ?? ''}"></label>
-    <label>الكمية المتوفرة<input name="stock" type="number" min="0" max="1000000" value="${item?.stock == null ? '' : availableStock(item)}"></label>
-    <label>البراند<input name="brand" list="brand-suggestions" maxlength="80" value="${escape(item?.brand || '')}"></label>
+    <label>السعر قبل الخصم (اختياري)<input name="oldPrice" type="number" min="1" max="1000000000" value="${item?.old > item?.price ? item.old : ''}"></label>
+    <label>كلفة شراء المنتج للأدمن بالدينار العراقي<input name="purchaseCost" type="number" min="0" max="1000000000" value="${item?.purchaseCost ?? ''}" required></label>
+    <label>الكمية المتوفرة<input name="stock" type="number" min="0" max="1000000" value="${item && Number.isFinite(availableStock(item)) ? availableStock(item) : ''}" required></label>
+    <label>الدرجة (اختياري)<input name="shadeName" maxlength="60" value="${escape(item?.shadeName || '')}"></label>
+    <label>البراند (اختياري)<input name="brand" list="brand-suggestions" maxlength="80" value="${escape(item?.brand || '')}"></label>
     <datalist id="brand-suggestions">${[...new Set(products.map(p => p.brand).filter(Boolean))].map(brand =>
       `<option value="${escape(brand)}"></option>`).join('')}</datalist>
     <label>الحجم<input name="size" maxlength="60" value="${escape(item?.size || '')}"></label>
@@ -132,7 +140,7 @@ function catalogForm(kind, item, index, copyId = '') {
     <label><input type="checkbox" name="hidden"${item?.hidden ? ' checked' : ''}> إخفاء المنتج من المتجر</label>
     <label>درجات الألوان ومخزونها<textarea name="variants" rows="5" dir="auto" placeholder="وردي | #b35470 | 8">${escape(
       (item?.variants || []).map(v => [v.name,v.color,availableStock(item,v.name),v.nameEn || ''].join(' | ')).join('\n')
-    )}</textarea></label><p class="muted">كل سطر درجة واحدة بصيغة الاسم | اللون HEX | الكمية | الاسم بالإنجليزية (اختياري). عند إدخال درجات يُحسب المخزون منها.</p>
+    )}</textarea></label><p class="muted">كل سطر درجة واحدة بصيغة الاسم | اللون HEX | الكمية | الاسم بالإنجليزية (اختياري). إذا أضفت أكثر من درجة، خلّي العدد يساوي مجموع كمياتها.</p>
     <label>الوصف بالإنجليزية<textarea name="descriptionEn" maxlength="600" dir="ltr">${escape(item?.descriptionEn || '')}</textarea></label>
     <label>نوع المنتج<input name="type" maxlength="60" value="${escape(item ? productType(item) : '')}"></label>
     <label>الباركود<input name="barcode" dir="ltr" autocomplete="off" maxlength="128" value="${escape(item?.barcode || '')}"></label>
@@ -142,17 +150,29 @@ function catalogForm(kind, item, index, copyId = '') {
       <video muted playsinline aria-label="معاينة كاميرا الباركود" style="width:100%;max-height:240px"></video>
       <button class="secondary" type="button" data-stop-barcode>إغلاق الكاميرا</button>
     </div>
-    <label>تاريخ انتهاء الصلاحية<input name="expiry" type="text" dir="ltr" maxlength="10" placeholder="DD/MM/YYYY" aria-describedby="expiry-format" value="${escape(displayExpiry(item?.expiry))}"></label>
+    <label>تاريخ انتهاء الصلاحية (اختياري)<input name="expiry" type="text" dir="ltr" maxlength="10" placeholder="DD/MM/YYYY" aria-describedby="expiry-format" value="${escape(displayExpiry(item?.expiry))}"></label>
     <small id="expiry-format">يوم / شهر / سنة</small>
     <label>الوصف<textarea name="description" maxlength="600">${escape(item?.description || '')}</textarea></label>
     <label>صور إضافية للمنتج <small>اختياري، حتى 3 صور</small><input type="file" name="gallery" accept="${imageTypes}" multiple></label>
     ${item?.gallery?.length ? `<small>${item.gallery.length} صور إضافية محفوظة. اختيار صور جديدة يستبدلها.</small>` : ''}`;
   return `<form class="panel narrow" data-content="${kind}" data-index="${item && !copyId ? index : ''}" data-copy-id="${escape(copyId)}">
     <h2>${copyId ? 'نسخ المنتج' : item ? 'تعديل' : 'إضافة'}</h2>
-    <label>${isBanner ? 'عنوان الإعلان' : 'الاسم'}<input name="name" maxlength="80" required value="${escape(name || '')}"></label>
-    ${!isBanner ? `<label>الاسم بالإنجليزية<input name="nameEn" maxlength="80" dir="ltr" value="${escape(isCategory ? item?.[3] || '' : item?.nameEn || '')}"></label>` : ''}
+    <label>${isBanner ? 'عنوان الإعلان' : kind === 'products' ? 'الاسم بالعربي' : 'الاسم'}<input name="name" maxlength="80" required value="${escape(name || '')}"></label>
+    ${!isBanner ? `<label>الاسم بالإنجليزية (اختياري)<input name="nameEn" maxlength="80" dir="ltr" value="${escape(isCategory ? item?.[3] || '' : item?.nameEn || '')}"></label>` : ''}
     ${category}${extra}${image ? photo(image,'الصورة الحالية','thumb') : ''}
     <label>${image ? 'استبدال الصورة' : 'الصورة الرئيسية'}<input name="image" type="file" accept="${imageTypes}" ${item ? '' : 'required'}></label>
+    ${kind === 'products' ? `<section class="panel" data-product-post-art="${escape(image || '')}">
+      <h3>صور النشر التلقائية</h3><p data-post-art-message role="status"></p>
+      <div class="product-post-formats">${[['square','مربعة','1080 × 1080'],['vertical','عمودية','1080 × 1920']].map(([key,label,size]) =>
+        `<div><strong>${label} · <bdi>${size}</bdi></strong><canvas data-post-format="${key}" hidden></canvas>
+        <button type="button" class="secondary" data-post-download="${key}" disabled>تنزيل الصورة</button></div>`
+      ).join('')}</div></section>
+      <fieldset class="panel"><legend>حالة النشر على المنصات</legend>
+      <p class="muted">علّم المنصة بعد ما تتأكد أن المنتج اننشر بحسابك.</p>
+      ${Object.entries(productPublicationPlatforms).map(([key,label]) =>
+        `<label><input name="publishedOn" type="checkbox" value="${key}" ${item?.publishedOn?.includes(key) ? 'checked' : ''}> ${label}</label>`
+      ).join('')}</fieldset>
+      ${item?.id ? `<a class="button secondary" href="#operations/marketing:${item.id}">تجهيز للنشر</a>` : ''}` : ''}
     <div class="chips"><button type="submit">حفظ</button><a class="button secondary" href="#manage/${kind}">إلغاء</a></div></form>`;
 }
 
@@ -225,11 +245,23 @@ async function saveCatalogItem(form, data) {
       const files = data.getAll('gallery').filter(file => file.size);
       if (files.length > 3) throw new Error('اختار 3 صور إضافية كحد أقصى.');
       const gallery = files.length ? await Promise.all(files.map(readCatalogImage)) : source?.gallery;
-      item = {...source,id:previous?.id || id,name,category,image,gallery,price:Number(data.get('price')),
-        purchaseCost:data.get('purchaseCost') ? Number(data.get('purchaseCost')) : null,
-        stock:Number(data.get('stock')) + soldQuantity(previous?.id),description:data.get('description').trim(),
+      const price = Number(data.get('price'));
+      const cost = Number(data.get('purchaseCost'));
+      const stock = Number(data.get('stock'));
+      const oldPrice = Number(data.get('oldPrice'));
+      if (!data.get('purchaseCost') || !data.get('stock') || !Number.isInteger(cost) || cost < 0 ||
+        !Number.isInteger(stock) || stock < 0 || !Number.isInteger(price) || price < 1) {
+        throw new Error('أدخل كلفة الشراء وسعر البيع والعدد.');
+      }
+      if (data.get('oldPrice') && (!Number.isInteger(oldPrice) || oldPrice <= price)) {
+        throw new Error('السعر قبل الخصم لازم يكون أعلى من سعر البيع.');
+      }
+      item = {...source,id:previous?.id || id,name,category,image,gallery,price,old:oldPrice || null,purchaseCost:cost,
+        stock:stock + soldQuantity(previous?.id),description:data.get('description').trim(),
         type:data.get('type')?.trim() || '',barcode:data.get('barcode')?.trim() || '',expiry:parseExpiry(data.get('expiry'))};
       for (const field of ['nameEn','descriptionEn','brand','size','skin','coverage','usage']) item[field] = data.get(field)?.trim() || '';
+      item.shadeName = data.get('shadeName')?.trim() || '';
+      item.publishedOn = data.getAll('publishedOn').filter(key => Object.hasOwn(productPublicationPlatforms,key));
       item.hidden = data.has('hidden');
       item.variants = parseVariants(data.get('variants'),previous?.id);
       if (previous?.variants?.length) {
@@ -242,7 +274,7 @@ async function saveCatalogItem(form, data) {
           throw new Error('درجة مرتبطة بسلة أو طلب. خلي اسمها وحدد كميتها بصفر لإيقافها.');
         }
       }
-      if (!item.variants.length && data.get('stock') === '') throw new Error('حدد الكمية أو أضف درجات لها مخزون.');
+      if (item.variants.length && availableStock(item) !== stock) throw new Error('العدد لازم يساوي مجموع الكميات المتوفرة بالدرجات.');
       if (item.variants.length && state.cart.some(line => line.id === item.id && availableStock(item,line.shade) < cartQuantity(item.id,line.shade))) {
         throw new Error('كمية الدرجة أقل من الكمية الموجودة بالسلة.');
       }
@@ -256,7 +288,11 @@ async function saveCatalogItem(form, data) {
     else next.push(item);
     try { persistCatalog(kind,next); }
     catch { throw new Error('تعذّر الحفظ في المتصفح. جرّب صور بحجم أصغر.'); }
-    if (form.isConnected) location.hash = 'manage/' + kind;
+    if (form.isConnected) {
+      if (kind === 'products' && !previous) location.hash = 'manage/products:' + item.id;
+      else if (kind === 'products') render();
+      else location.hash = 'manage/' + kind;
+    }
     notify('تم الحفظ');
   } catch (error) {
     notify(error.message || 'تعذّر الحفظ.');

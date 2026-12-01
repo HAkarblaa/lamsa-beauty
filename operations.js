@@ -172,7 +172,7 @@ function operationsPage(param = '') {
       '</p><p>الطرف · ' + escape(entry.party || '—') + '</p><p>' + escape(entry.note) + '</p></div>';
   }
   if (kind === 'stock') return heading + stockPage();
-  if (kind === 'marketing') return heading + marketingPage();
+  if (kind === 'marketing') return heading + marketingPage(invoice);
   if (kind === 'cash') return heading + '<h1 class="operations-heading">الصندوق</h1><div class="panel">رصيد الصندوق · ' + money(totals.cash) +
     '</div><div class="chips">' + ['opening','expense','withdrawal','receipt','payment'].map(id => `<a class="button secondary" href="#operations/${id}">${entryNames[id]}</a>`).join('') +
     '</div>' + operationRows(operations.entries.filter(e => e.cash));
@@ -228,9 +228,9 @@ function stockPage() {
       '<p class="panel">أضف فاتورة شراء حتى يظهر المخزون هنا.</p>');
 }
 
-function productSelect() {
+function productSelect(selected = '') {
   return '<label>المنتج<select name="product" required><option value="">اختار المنتج</option>' +
-    products.map(p => `<option value="${escape(p.id)}">${escape(p.name)}${p.barcode ? ' · ' + escape(p.barcode) : ''}</option>`).join('') + '</select></label>';
+    products.map(p => `<option value="${escape(p.id)}" ${p.id === selected ? 'selected' : ''}>${escape(p.name)}${p.barcode ? ' · ' + escape(p.barcode) : ''}</option>`).join('') + '</select></label>';
 }
 
 function operationForm(kind, invoice) {
@@ -270,9 +270,9 @@ function campaignDetails(id) {
   url.hash = 'product/' + id;
   return {product,url:url.href,text:product.name + '\n' + format.format(product.price) + ' د.ع\nاطلبي من لمسة بيوتي\n' + url.href};
 }
-function marketingPage() {
+function marketingPage(productId) {
   return `<h1 class="operations-heading">من المنتج إلى المنشور</h1>
-  <form class="panel narrow" id="campaign-form">${productSelect()}
+  <form class="panel narrow" id="campaign-form">${productSelect(productId)}
     <label>المنصة<select name="platform" required>${campaignPlatforms.map(name => '<option>' + name + '</option>').join('')}</select></label>
     <label>التنسيق<select name="format"><option value="post">منشور مربع</option><option value="story">ستوري عمودي</option></select></label>
     <label>موعد النشر المقترح<input type="datetime-local" name="schedule"></label>
@@ -294,6 +294,76 @@ function campaignCoverRect(imageWidth,imageHeight,width,height) {
 
 function tiktokCaption(productUrl) {
   return productUrl + '\n\n#مكياج #مكياج_عراقي #مستحضرات_تجميل #عناية_بالبشرة #لمسة_بيوتي';
+}
+
+function drawProductPost(canvas,art,product) {
+  const ctx = canvas.getContext('2d');
+  const {width,height} = canvas;
+  const crop = campaignCoverRect(art.naturalWidth,art.naturalHeight,width,height);
+  ctx.drawImage(art,...crop,0,0,width,height);
+  const shade = ctx.createLinearGradient(0,height * .60,0,height);
+  shade.addColorStop(0,'rgba(43,16,28,0)');
+  shade.addColorStop(1,'rgba(43,16,28,.88)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0,height * .60,width,height * .40);
+  ctx.textAlign = 'center';
+  ctx.direction = 'rtl';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 44px Arial';
+  ctx.fillText(state.settings.name,width / 2,height - 258,960);
+  ctx.font = 'bold 65px Arial';
+  ctx.fillText(product.name,width / 2,height - 174,960);
+  if (product.old > product.price) {
+    const percent = Math.round((1-product.price/product.old)*100);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#9c204b';
+    ctx.fillRect(width - 290,48,240,74);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 40px Arial';
+    ctx.fillText('خصم ' + percent + '%',width - 70,99,200);
+    ctx.textAlign = 'center';
+  }
+  ctx.font = 'bold 58px Arial';
+  ctx.fillText(format.format(product.price) + ' د.ع',width / 2,height - 94,960);
+}
+function renderProductPostArt(form) {
+  const panel = form.querySelector('[data-product-post-art]');
+  if (!panel) return;
+  const message = panel.querySelector('[data-post-art-message]');
+  const file = form.elements.image.files[0];
+  const image = panel.dataset.productPostArt;
+  const token = String(Number(panel.dataset.renderToken || '0') + 1);
+  panel.dataset.renderToken = token;
+  panel.querySelectorAll('[data-post-download]').forEach(button => { button.disabled = true; });
+  if (!file && !image) {
+    message.textContent = 'اختار صورة حتى تتولّد النسختين.';
+    return;
+  }
+  const objectUrl = file ? URL.createObjectURL(file) : '';
+  const art = new Image();
+  art.onload = () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    if (!form.isConnected || panel.dataset.renderToken !== token) return;
+    const product = {name:form.elements.name.value.trim(),price:Number(form.elements.price.value),old:Number(form.elements.oldPrice.value)};
+    for (const canvas of panel.querySelectorAll('[data-post-format]')) {
+      canvas.width = 1080;
+      canvas.height = canvas.dataset.postFormat === 'vertical' ? 1920 : 1080;
+      drawProductPost(canvas,art,product);
+      canvas.hidden = false;
+    }
+    panel.querySelectorAll('[data-post-download]').forEach(button => { button.disabled = false; });
+    message.textContent = '';
+  };
+  art.onerror = () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    if (panel.dataset.renderToken === token) message.textContent = 'تعذّر فتح الصورة.';
+  };
+  if (objectUrl) art.src = objectUrl;
+  else {
+    const template = document.createElement('template');
+    template.innerHTML = photo(image);
+    art.src = template.content.querySelector('img').src;
+  }
 }
 
 function displayCampaign(data, draft = {}) {
@@ -322,23 +392,7 @@ function displayCampaign(data, draft = {}) {
   const art = new Image();
   art.onload = () => {
     if (tiktok) {
-      const {width,height} = canvas;
-      const crop = campaignCoverRect(art.naturalWidth,art.naturalHeight,width,height);
-      ctx.drawImage(art,...crop,0,0,width,height);
-      const shade = ctx.createLinearGradient(0,height * .60,0,height);
-      shade.addColorStop(0,'rgba(43,16,28,0)');
-      shade.addColorStop(1,'rgba(43,16,28,.88)');
-      ctx.fillStyle = shade;
-      ctx.fillRect(0,height * .60,width,height * .40);
-      ctx.textAlign = 'center';
-      ctx.direction = 'rtl';
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 44px Arial';
-      ctx.fillText(state.settings.name,width / 2,height - 258,960);
-      ctx.font = 'bold 65px Arial';
-      ctx.fillText(product.name,width / 2,height - 174,960);
-      ctx.font = 'bold 58px Arial';
-      ctx.fillText(format.format(product.price) + ' د.ع',width / 2,height - 94,960);
+      drawProductPost(canvas,art,product);
     } else {
       const background = ctx.createLinearGradient(0,0,canvas.width,canvas.height);
       background.addColorStop(0,'#fff0f0');background.addColorStop(1,'#eebcc8');
@@ -393,6 +447,11 @@ function startOperations() {
       form.querySelector('[data-operation-error]').textContent = error.message;
     }
   });
+  view.addEventListener('change', event => {
+    const field = event.target;
+    if (previewAsManager && field.form?.dataset.content === 'products' &&
+      ['image','name','price','oldPrice'].includes(field.name)) renderProductPostArt(field.form);
+  });
   view.addEventListener('input', event => {
     if (!previewAsManager) return;
     if (event.target.id === 'operations-period') {
@@ -417,6 +476,14 @@ function startOperations() {
     if (!previewAsManager) return;
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.dataset.postDownload) {
+      const canvas = button.parentElement.querySelector('canvas');
+      const link = document.createElement('a');
+      link.download = 'lamsa-beauty-' + canvas.dataset.postFormat + '.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      return;
+    }
     if (button.hasAttribute('data-operation-print')) window.print();
     if (button.hasAttribute('data-campaign-copy')) {
       const field = document.getElementById(button.dataset.campaignCopy);

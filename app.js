@@ -70,11 +70,11 @@ function searchKey(value) {
 }
 function cards(items) {
   items = items.filter(product => productVisible(product));
-  return items.length ? '<div class="grid">' + items.map(p =>
+  return items.length ? '<div class="grid product-grid">' + items.map(p =>
     '<article class="card product-card"><a href="#product/' + p.id + '">' +
     '<span class="depth-photo">' + photo(p.image,productName(p)) + '</span>' +
     '<strong>' + escape(productName(p)) + '</strong></a><span class="price">' + money(p.price) +
-    (p.old ? '<del>' + money(p.old) + '</del>' : '') +
+    (p.old > p.price ? '<del>' + money(p.old) + '</del><small class="product-discount">−' + Math.round((1-p.price/p.old)*100) + '%</small>' : '') +
     '</span>' + ((p.variants?.length || p.shades?.length) && availableStock(p) > 0
       ? '<button type="button" class="card-action" data-quick-add="' + p.id + '">اختاري الدرجة</button>'
       : '<button data-add="' + p.id + '"' + (availableStock(p) === 0 ? ' disabled>نفد المخزون' : '>أضيفي للسلة') + '</button>') +
@@ -143,7 +143,7 @@ function shop(id) {
   const options = values => [...new Set(values.filter(Boolean))].map(value =>
     '<option value="' + escape(value) + '">' + escape(value) + '</option>').join('');
   const brands = brandOptions(candidates);
-  const shades = options(candidates.flatMap(p => p.variants?.length ? p.variants.map(v => language === 'en' && v.nameEn ? v.nameEn : v.name) : p.shades || []));
+  const shades = options(candidates.flatMap(p => p.variants?.length ? p.variants.map(v => language === 'en' && v.nameEn ? v.nameEn : v.name) : p.shades?.length ? p.shades : [p.shadeName]));
   const filters = (brands ? '<label>الماركة<select id="brand-filter"><option value="">كل الماركات</option>' + brands + '</select></label>' : '') +
     (shades ? '<label>الدرجة<select id="shade-filter"><option value="">كل الدرجات</option>' + shades + '</select></label>' : '') +
     '<label>أقل سعر<input id="price-min" type="number" min="0"></label><label>أعلى سعر<input id="price-max" type="number" min="0"></label>';
@@ -167,7 +167,7 @@ function updateResults() {
   const min = value('price-min'), max = value('price-max');
   const list = products.filter(p => productVisible(p) && (!brand || brandKey(p.brand) === brand) &&
     (!min || p.price >= Number(min)) && (!max || p.price <= Number(max)) &&
-    (!shade || (p.variants?.length ? p.variants.some(v => (language === 'en' && v.nameEn ? v.nameEn : v.name) === shade) : p.shades?.includes(shade))) &&
+    (!shade || (p.variants?.length ? p.variants.some(v => (language === 'en' && v.nameEn ? v.nameEn : v.name) === shade) : p.shades?.includes(shade) || p.shadeName === shade)) &&
     (!param || (p.category === param || (param === 'offers' && p.old))) && (!type || productType(p) === type) &&
     [p.name,p.nameEn,english[p.name],p.brand].some(name => searchKey(name).includes(query)));
   const sort = document.querySelector('#sort')?.value;
@@ -191,7 +191,7 @@ function detail(id) {
   const shades = p.variants?.length ? p.variants : (p.shades || []).map((name,i) => ({name,color:colors[i]}));
   const firstAvailable = shades.findIndex(v => availableStock(p,v.name) > 0);
   const description = language === 'en' && p.descriptionEn ? p.descriptionEn : p.description;
-  const specs = [['الماركة',p.brand],['الحجم',p.size],['نوع البشرة',p.skin],['درجة التغطية',p.coverage],['طريقة الاستخدام',p.usage]]
+  const specs = [['الماركة',p.brand],['الدرجة',p.shadeName],['الحجم',p.size],['نوع البشرة',p.skin],['درجة التغطية',p.coverage],['طريقة الاستخدام',p.usage]]
     .filter(([,value]) => value).map(([key,value]) => '<div class="line"><strong>' + key + '</strong> · <span>' + escape(value) + '</span></div>').join('');
   const images = [...new Set([p.detail || p.image,p.image,...(p.gallery || [])])];
   const gallery = '<div class="product-photos" id="product-photos" tabindex="0" aria-label="صور المنتج">' +
@@ -200,7 +200,8 @@ function detail(id) {
       '<button type="button" class="secondary" data-photo-step="1" aria-label="الصورة التالية">›</button></div>' : '');
   return '<section class="narrow"><div class="chips"><a class="button secondary" href="#shop/' + p.category +
     '">رجوع</a>' + storeLink + '</div><h1>' + escape(productName(p)) + '</h1>' + gallery +
-    '<div class="row"><h2>' + money(p.price) + '</h2><button class="secondary" data-favorite="' + p.id +
+    '<div class="row"><h2>' + money(p.price) + (p.old > p.price ? ' <del>' + money(p.old) +
+      '</del> <small class="product-discount">−' + Math.round((1-p.price/p.old)*100) + '%</small>' : '') + '</h2><button class="secondary" data-favorite="' + p.id +
     '">' + (state.favorites.includes(p.id) ? '♥ إزالة من المفضلة' : '♡ إضافة للمفضلة') + '</button></div>' +
     (p.stock == null ? '' : '<p>المتوفر ' + format.format(availableStock(p)) + '</p>') +
     (description ? '<p class="panel">' + escape(description) + '</p>' : '') + (specs ? '<div class="panel">' + specs + '</div>' : '') +
@@ -365,6 +366,8 @@ function render(scroll = false) {
   view.classList.toggle('has-purchase-bar',Boolean(view.querySelector('.purchase-bar')));
   updateExpiryBell();
   localize(view);
+  const productEditor = view.querySelector('form[data-content=products]');
+  if (productEditor) renderProductPostArt(productEditor);
   document.title = translate(state.settings.name);
   document.querySelector('#store-brand').lastChild.textContent = ' ' + translate(state.settings.name);
   updateNavigation();

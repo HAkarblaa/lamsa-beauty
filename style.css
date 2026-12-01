@@ -233,3 +233,14 @@ h1,h2{font-weight:800}
 .purchase-bar{position:sticky;bottom:calc(var(--nav-clearance,63px) + 8px);z-index:2;padding:10px 0;background:linear-gradient(to top,var(--bg) 70%,transparent)}
 .swatch{width:26px;height:26px;border:2px solid #fff;box-shadow:0 0 0 1px #d9b7c1}
 fieldset label{padding:6px 0}
+
+.grid.product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.product-grid .product-card{min-width:0;overflow-wrap:anywhere}
+.product-discount{display:inline-block;background:var(--pink);border-radius:6px;padding:0 5px;margin-inline-start:4px}
+.product-post-formats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.product-post-formats canvas{display:block;width:100%;margin-block:8px;border-radius:8px}
+.product-post-formats canvas[hidden]{display:none}
+@media(max-width:450px){
+  .grid.product-grid{gap:6px}
+  .product-grid .card strong,.product-grid .card .price,.product-grid .card button{font-size:11px}
+}

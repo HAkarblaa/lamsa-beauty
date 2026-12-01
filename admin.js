@@ -74,6 +74,8 @@ function categoryOptions(selected = '', placeholder = '') {
 function quickProductForm() {
   return `<form class="panel narrow" data-content="quick-product">
     <h2>إضافة منتج سريع</h2>
+    <label>صورة المنتج (اختياري)<input name="image" type="file" accept="${imageTypes}"></label>
+    <label>الرقم التسلسلي (اختياري)<input name="serialNumber" dir="ltr" maxlength="128" autocomplete="off"></label>
     <label>اسم المنتج<input name="name" maxlength="80" required></label>
     <label>كلفة الشراء للأدمن<input name="purchaseCost" type="number" min="0" max="1000000000" step="1" required></label>
     <label>سعر البيع للزبون<input name="price" type="number" min="1" max="1000000000" step="1" required></label>
@@ -82,7 +84,7 @@ function quickProductForm() {
   </form>`;
 }
 
-function saveQuickProduct(data) {
+async function saveQuickProduct(form,data) {
   const name = String(data.get('name') || '').trim();
   const fields = [['purchaseCost',0,1000000000],['price',1,1000000000],['stock',0,1000000]];
   const product = {name,category:'',image:'quick-product-placeholder',quickAdded:true,publishedOn:[]};
@@ -96,12 +98,27 @@ function saveQuickProduct(data) {
     product[key] = value;
   }
   if (!name || name.length > 80) { notify('اكتب اسم المنتج.'); return; }
-  product.id = 'custom-' + crypto.randomUUID();
-  recordProductOpening(product,product.stock);
-  try { persistCatalog('products',[...products,product]); }
-  catch { notify('تعذّر الحفظ في المتصفح.'); return; }
-  location.hash = 'manage/products';
-  notify('تمت إضافة المنتج.');
+  const serialNumber = (data.get('serialNumber') || '').trim();
+  if (serialNumber.length > 128) { notify('الرقم التسلسلي طويل جداً.'); return; }
+  const submit = form.querySelector('button[type=submit]');
+  if (submit.disabled) return;
+  submit.disabled = true;
+  try {
+    const file = data.get('image');
+    if (file?.size) product.image = await readCatalogImage(file,true);
+    if (!form.isConnected) return;
+    product.serialNumber = serialNumber;
+    product.id = 'custom-' + crypto.randomUUID();
+    recordProductOpening(product,product.stock);
+    try { persistCatalog('products',[...products,product]); }
+    catch { throw new Error('تعذّر الحفظ في المتصفح.'); }
+    location.hash = 'manage/products';
+    notify('تمت إضافة المنتج.');
+  } catch (error) {
+    notify(error.message || 'تعذّر الحفظ.');
+  } finally {
+    submit.disabled = false;
+  }
 }
 
 function catalogManagement(kind, edit) {
@@ -116,7 +133,7 @@ function catalogManagement(kind, edit) {
   if (copyId) {
     const source = products.find(product => product.id === copyId);
     if (!source) return heading + '<p>العنصر غير موجود.</p>';
-    const draft = {...source,id:'',barcode:'',expiry:'',stock:0,hidden:true,publishedOn:[],
+    const draft = {...source,id:'',barcode:'',serialNumber:'',expiry:'',stock:0,hidden:true,publishedOn:[],
       variants:source.variants?.map(variant => ({...variant,stock:0}))};
     return heading + '<a class="button secondary" href="#manage/products">رجوع</a>' + catalogForm(kind,draft,-1,copyId);
   }
@@ -124,7 +141,7 @@ function catalogManagement(kind, edit) {
     if (edit !== 'new' && !item) return heading + '<p>العنصر غير موجود.</p>';
     return heading + '<a class="button secondary" href="' + base + '">رجوع</a>' + catalogForm(kind,item,index);
   }
-  const filter = kind === 'products' ? `<div class="admin-filters"><label>بحث بالاسم أو الباركود<input id="admin-search" type="search"></label>
+  const filter = kind === 'products' ? `<div class="admin-filters"><label>بحث بالاسم أو الباركود أو الرقم التسلسلي<input id="admin-search" type="search"></label>
     <label>القسم<select id="admin-category-filter">${categoryOptions('', '<option value="">كل الأقسام</option>')}</select></label>
     <label>البراند<select id="admin-brand"><option value="">كل البراندات</option>${brandOptions(products)}</select></label>
     <label>تنبيهات المنتجات<select id="admin-alert"><option value="">كل المنتجات</option>
@@ -143,7 +160,7 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
     const isCategory = kind === 'categories';
     const id = isCategory ? item[0] : item.id ?? index;
     const name = isCategory ? item[1] : item.name ?? item.title;
-    const terms = kind === 'products' ? [name,item.nameEn,item.barcode,translate(name)] : [name];
+    const terms = kind === 'products' ? [name,item.nameEn,item.barcode,item.serialNumber,translate(name)] : [name];
     if (!terms.some(value => value?.toLowerCase().includes(query.toLowerCase())) ||
       (category && item.category !== category) || (brand && brandKey(item.brand) !== brand) ||
       (alert && !productAlerts(item).includes(alert) && expiryStatus(item.expiry) !== alert)) return '';
@@ -156,6 +173,7 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
     return `<article class="panel row admin-row">${photo(image,'','thumb')}<div class="grow"><strong>${escape(name)}</strong>
       <div class="muted">${summary}</div>
       ${kind === 'products' ? `<small>${item.hidden ? 'مخفي' : 'ظاهر'}${item.barcode ? ' · ' + escape(item.barcode) : ''}</small>
+        ${item.serialNumber ? `<div>الرقم التسلسلي <bdi>${escape(item.serialNumber)}</bdi></div>` : ''}
         ${item.brand ? `<div class="muted">${escape(item.brand)}</div>` : ''}
         ${productAlerts(item).includes('low') ? '<div class="muted">مخزون قليل</div>' : ''}
         ${item.purchaseCost == null ? '' : `<div><span>كلفة الشراء</span> · ${money(item.purchaseCost)}</div>`}
@@ -195,6 +213,7 @@ function catalogForm(kind, item, index, copyId = '') {
     )}</textarea></label><p class="muted">كل سطر درجة واحدة بصيغة الاسم | اللون HEX | الكمية | الاسم بالإنجليزية (اختياري). إذا أضفت أكثر من درجة، خلّي العدد يساوي مجموع كمياتها.</p>
     <label>الوصف بالإنجليزية<textarea name="descriptionEn" maxlength="600" dir="ltr">${escape(item?.descriptionEn || '')}</textarea></label>
     <label>نوع المنتج<input name="type" maxlength="60" value="${escape(item ? productType(item) : '')}"></label>
+    <label>الرقم التسلسلي (اختياري)<input name="serialNumber" dir="ltr" maxlength="128" autocomplete="off" value="${escape(item?.serialNumber || '')}"></label>
     <label>الباركود<input name="barcode" dir="ltr" autocomplete="off" maxlength="128" value="${escape(item?.barcode || '')}"></label>
     <button class="secondary" type="button" data-scan-barcode>مسح الباركود بالكاميرا</button>
     <p data-barcode-status role="status" class="muted" hidden></p>
@@ -328,7 +347,7 @@ async function readCatalogImage(file, enhance = false) {
 async function saveCatalogItem(form, data) {
   if (!previewAsManager) return;
   const kind = form.dataset.content;
-  if (kind === 'quick-product') { saveQuickProduct(data); return; }
+  if (kind === 'quick-product') { return saveQuickProduct(form,data); }
   const index = form.dataset.index === '' ? -1 : Number(form.dataset.index);
   const list = catalogLists[kind];
   const previous = list[index];
@@ -373,6 +392,7 @@ async function saveCatalogItem(form, data) {
         stock:stock + soldQuantity(previous?.id),description:data.get('description').trim(),
         type:data.get('type')?.trim() || '',barcode:data.get('barcode')?.trim() || '',expiry:parseExpiry(data.get('expiry'))};
       for (const field of ['nameEn','descriptionEn','brand','size','skin','coverage','usage']) item[field] = data.get(field)?.trim() || '';
+      item.serialNumber = (data.get('serialNumber') || '').trim();
       item.shadeName = data.get('shadeName')?.trim() || '';
       item.publishedOn = data.getAll('publishedOn').filter(key => Object.hasOwn(productPublicationPlatforms,key));
       item.hidden = data.has('hidden');

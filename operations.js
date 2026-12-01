@@ -303,19 +303,16 @@ function displayCampaign(data) {
   const tiktok = data.get('platform') === 'تيك توك';
   const caption = tiktok ? tiktokCaption(url) : text;
   const title = product.name + ' | ' + state.settings.name;
-  host.innerHTML = `<div class="panel narrow"><h2>معاينة الإعلان</h2>
+  host.innerHTML = `<div class="panel narrow"><div class="row"><h2>معاينة الإعلان</h2><button type="button" class="secondary" data-campaign-download disabled>تنزيل الصورة</button></div>
     <canvas id="campaign-art" aria-label="صورة الإعلان"></canvas>
     ${tiktok ? `<label>عنوان تيك توك<input id="tiktok-title" value="${escape(title)}" dir="auto"></label>
       <button type="button" class="secondary" data-campaign-copy="tiktok-title">نسخ العنوان</button>
       <label>وصف تيك توك<textarea rows="4" id="campaign-caption" dir="auto">${escape(caption)}</textarea></label>
       <button type="button" class="secondary" data-campaign-copy="campaign-caption">نسخ الوصف</button>`
       : `<label>نص المنشور<textarea rows="5" readonly id="campaign-caption">${escape(caption)}</textarea></label>`}
-    <div class="chips"><a class="button" href="${escape(url)}" target="_blank" rel="noopener">رابط الطلب</a>
-    ${tiktok ? '' : '<button type="button" class="secondary" data-campaign-copy="campaign-caption">نسخ النص</button>'}
-    <button type="button" class="secondary" data-campaign-download disabled>تنزيل الصورة</button>
-    ${tiktok ? '<button type="button" data-tiktok-share hidden>مشاركة منشور تيك توك</button>' +
-      '<a class="button secondary" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer">فتح تيك توك</a>' : ''}</div>
-    ${tiktok ? '<p class="muted">اختار تيك توك من قائمة المشاركة. إذا تيك توك ما عبّى النص، انسخ العنوان والوصف كل واحد من زرّه والصقه بخانته. إذا ما ظهر تيك توك بالقائمة، نزّل الصورة وارفعها من التطبيق.</p>' : ''}</div>`;
+    <div class="chips">
+    ${tiktok ? '<button type="button" class="full" data-tiktok-share hidden>مشاركة الصورة والعنوان والنص</button>'
+      : '<button type="button" class="secondary" data-campaign-copy="campaign-caption">نسخ النص</button>'}</div></div>`;
   const canvas = host.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const story = data.get('format') === 'story';

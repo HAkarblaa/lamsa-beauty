@@ -76,6 +76,12 @@ function quickProductForm() {
     <h2>إضافة منتج سريع</h2>
     <label>صورة المنتج (اختياري)<input name="image" type="file" accept="${imageTypes}"></label>
     <label>الرقم التسلسلي (اختياري)<input name="serialNumber" dir="ltr" maxlength="128" autocomplete="off"></label>
+    <button class="secondary" type="button" data-scan-barcode>مسح الرقم التسلسلي بالكاميرا</button>
+    <p data-barcode-status role="status" class="muted" hidden></p>
+    <div data-barcode-camera hidden>
+      <video muted playsinline aria-label="معاينة كاميرا المسح" style="width:100%;max-height:240px"></video>
+      <button class="secondary" type="button" data-stop-barcode>إغلاق الكاميرا</button>
+    </div>
     <label>اسم المنتج<input name="name" maxlength="80" required></label>
     <label>كلفة الشراء للأدمن<input name="purchaseCost" type="number" min="0" max="1000000000" step="1" required></label>
     <label>سعر البيع للزبون<input name="price" type="number" min="1" max="1000000000" step="1" required></label>
@@ -438,8 +444,10 @@ async function saveCatalogItem(form, data) {
 let stopProductBarcodeScan;
 
 async function scanProductBarcode(form) {
-  if (!previewAsManager || form.dataset.content !== 'products' || stopProductBarcodeScan) return;
-  const input = form.elements.barcode;
+  const kind = form?.dataset.content;
+  if (!previewAsManager || !['products','quick-product'].includes(kind) || stopProductBarcodeScan) return;
+  const serial = kind === 'quick-product';
+  const input = serial ? form.elements.serialNumber : form.elements.barcode;
   const status = form.querySelector('[data-barcode-status]');
   const camera = form.querySelector('[data-barcode-camera]');
   const video = camera.querySelector('video');
@@ -486,7 +494,7 @@ async function scanProductBarcode(form) {
         if (value) {
           input.value = value;
           stop();
-          show('تمت قراءة الباركود.');
+          show(serial ? 'تمت تعبئة الرقم التسلسلي من الكود.' : 'تمت قراءة الباركود.');
           input.focus();
           return;
         }

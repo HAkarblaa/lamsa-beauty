@@ -425,11 +425,13 @@ function startOperations() {
       return;
     }
     if (button.hasAttribute('data-tiktok-share') && campaignShareFile) {
+      const caption = document.querySelector('#campaign-caption').value;
+      const title = document.querySelector('#tiktok-title').value.trim();
+      // Start copying without losing the user activation needed by share().
+      const copied = navigator.clipboard?.writeText(caption).then(() => true, () => false);
       try {
-        const caption = document.querySelector('#campaign-caption').value;
-        const title = document.querySelector('#tiktok-title').value.trim();
-        const data = {files:[campaignShareFile],title,text:caption};
-        await navigator.share(data);
+        await navigator.share({files:[campaignShareFile],title,text:caption});
+        if (!await copied) notify('النسخ التلقائي ما اشتغل. استخدم زر نسخ الوصف.');
       } catch (error) {
         if (error.name !== 'AbortError') notify('تعذّرت المشاركة. نزّل الصورة وافتح تيك توك.');
       }

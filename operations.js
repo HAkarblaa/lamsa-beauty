@@ -293,9 +293,7 @@ function campaignCoverRect(imageWidth,imageHeight,width,height) {
 }
 
 function tiktokCaption(productUrl) {
-  const store = new URL(productUrl);
-  store.hash = 'home';
-  return store.href + '\n\n#مكياج #مكياج_عراقي #مستحضرات_تجميل #عناية_بالبشرة #لمسة_بيوتي';
+  return productUrl + '\n\n#مكياج #مكياج_عراقي #مستحضرات_تجميل #عناية_بالبشرة #لمسة_بيوتي';
 }
 
 function displayCampaign(data) {

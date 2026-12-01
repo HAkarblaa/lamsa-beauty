@@ -91,12 +91,6 @@ function categoryCards() {
       '<strong>' + escape(categoryName(category)) + '</strong></a>';
   }).join('') + '</div>';
 }
-function categoryRail() {
-  return '<div class="cat-rail">' + categories.map(category => {
-    const [id,,image] = category;
-    return '<a href="#shop/' + id + '">' + photo(image || id,categoryName(category)) + '<span>' + escape(categoryName(category)) + '</span></a>';
-  }).join('') + '</div>';
-}
 function searchBox() {
   return '<label class="search">بحث المنتجات<input id="search" type="search" placeholder="ابحثي عن منتج…"></label>';
 }
@@ -112,13 +106,13 @@ function updateBanner() {
     button.setAttribute('aria-pressed',String(i === slide)));
 }
 function home() {
-  const recent = products.filter(p => productVisible(p)).reverse().slice(0,4);
+  const recent = products.filter(p => productVisible(p)).reverse().slice(0,6);
   return '<h1 class="shop-title">الرئيسية</h1>' + searchBox() + '<div id="home-content"><div id="banner"></div><div class="dots" aria-label="العروض">' +
     banners.map((_,i) => '<button data-slide="' + i + '" aria-label="عرض ' + (i+1) + '"></button>').join('') +
-    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div><div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + categoryRail() +
+    '</div><div class="strip home-delivery">توصيل لكل المحافظات</div><div class="row"><h2>الأقسام</h2><a href="#categories">عرض الكل</a></div>' + categoryCards() +
     '<div class="row"><h2>وصل حديثاً</h2><a href="#shop">عرض الكل</a></div>' + cards(recent) +
     '<div class="row"><h2>عروض مميزة</h2><a href="#shop/offers">عرض الكل</a></div>' +
-    cards(products.filter(p => p.old || p.category === 'offers').slice(0,4)) + '</div><div id="results" hidden></div>';
+    cards(products.filter(p => p.old || p.category === 'offers')) + '</div><div id="results" hidden></div>';
 }
 function brandKey(name) {
   return (name || '').trim().replace(/\s+/g,' ').toLowerCase();
@@ -183,7 +177,9 @@ function updateResults() {
 }
 function detail(id) {
   const p = products.find(item => item.id === id);
-  if (!p || !productVisible(p)) return '<h1>المنتج غير موجود</h1>';
+  const storeLink = '<a class="button secondary" href="#home">' +
+    (language === 'en' ? 'Browse the full store' : 'عرض المتجر كامل') + '</a>';
+  if (!p || !productVisible(p)) return '<h1>المنتج غير موجود</h1>' + storeLink;
   const colors = ['#a3283f','#b35470','#97594e','#c58d7a'];
   const shades = p.variants?.length ? p.variants : (p.shades || []).map((name,i) => ({name,color:colors[i]}));
   const firstAvailable = shades.findIndex(v => availableStock(p,v.name) > 0);
@@ -195,7 +191,8 @@ function detail(id) {
     images.map(src => '<div class="depth-slide">' + photo(src,productName(p),'detail') + '</div>').join('') + '</div>' +
     (images.length > 1 ? '<div class="row gallery-controls"><button type="button" class="secondary" data-photo-step="-1" aria-label="الصورة السابقة">‹</button>' +
       '<button type="button" class="secondary" data-photo-step="1" aria-label="الصورة التالية">›</button></div>' : '');
-  return '<section class="narrow"><a class="button secondary" href="#shop/' + p.category + '">رجوع</a><h1>' + escape(productName(p)) + '</h1>' + gallery +
+  return '<section class="narrow"><div class="chips"><a class="button secondary" href="#shop/' + p.category +
+    '">رجوع</a>' + storeLink + '</div><h1>' + escape(productName(p)) + '</h1>' + gallery +
     '<div class="row"><h2>' + money(p.price) + '</h2><button class="secondary" data-favorite="' + p.id +
     '">' + (state.favorites.includes(p.id) ? '♥ إزالة من المفضلة' : '♡ إضافة للمفضلة') + '</button></div>' +
     (p.stock == null ? '' : '<p>المتوفر ' + format.format(availableStock(p)) + '</p>') +

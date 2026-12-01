@@ -73,6 +73,7 @@ function categoryOptions(selected = '', placeholder = '') {
 
 function productPhotoPreview() {
   return `<div data-photo-preview hidden style="margin-block:10px">
+    <strong>معاينة الصورة النهائية</strong>
     <p data-photo-preview-status role="status"></p>
     <img data-photo-preview-image alt="معاينة صورة المنتج بعد الترتيب" hidden
       style="width:min(100%,260px);height:auto;border-radius:12px">
@@ -94,11 +95,13 @@ async function previewProductPhoto(form) {
   if (!file) return;
   status.textContent = 'جاري ترتيب الصورة…';
   try {
-    const src = await readCatalogImage(file,!form.elements.keepOriginalPhoto?.checked);
+    const enhance = !form.elements.keepOriginalPhoto?.checked;
+    const {src,backgroundRemoved} = await readCatalogImage(file,enhance,true);
     if (!form.isConnected || productPhotoRequests.get(form) !== request) return;
     image.src = src;
     image.hidden = false;
-    status.textContent = 'معاينة الصورة قبل الحفظ';
+    status.textContent = backgroundRemoved ? 'تمت إزالة الخلفية وترتيب الصورة.' :
+      enhance ? 'تعذّر فصل الخلفية، فبقيت خلفية الصورة كما هي.' : 'تم اختيار إبقاء الخلفية الأصلية.';
   } catch (error) {
     if (form.isConnected && productPhotoRequests.get(form) === request) status.textContent = error.message;
   }
@@ -406,7 +409,7 @@ function finishProductPhoto(source) {
   return canvas;
 }
 
-async function readCatalogImage(file, enhance = false) {
+async function readCatalogImage(file, enhance = false, includePreviewStatus = false) {
   const allowed = ['image/jpeg','image/png','image/webp','image/avif'];
   if (!allowed.includes(file?.type) || file.size > 10000000) {
     throw new Error('اختار صورة JPG أو PNG أو WebP أو AVIF بحجم أقصى 10 MB.');
@@ -420,7 +423,9 @@ async function readCatalogImage(file, enhance = false) {
     canvas.width = Math.max(1,Math.round(bitmap.width * scale));
     canvas.height = Math.max(1,Math.round(bitmap.height * scale));
     canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
-    return (enhance ? finishProductPhoto(canvas) : canvas).toDataURL('image/webp',0.82);
+    const finalCanvas = enhance ? finishProductPhoto(canvas) : canvas;
+    const src = finalCanvas.toDataURL('image/webp',0.82);
+    return includePreviewStatus ? {src,backgroundRemoved:finalCanvas !== canvas} : src;
   } finally {
     bitmap.close();
   }

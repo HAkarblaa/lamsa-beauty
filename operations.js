@@ -286,8 +286,7 @@ const campaignPlatforms = ['تيك توك','إنستغرام','فيسبوك'];
 function campaignDetails(id) {
   const product = products.find(p => p.id === id && productVisible(p));
   if (!product) throw new Error('اختار منتج ظاهر بالمتجر.');
-  const url = new URL(location.href);
-  url.search = '?view=customer';
+  const url = customerStoreUrl();
   url.hash = 'product/' + id;
   return {product,url:url.href,text:product.name + '\n' + format.format(product.price) + ' د.ع\nاطلبي من لمسة بيوتي\n' + url.href};
 }
@@ -347,7 +346,7 @@ function drawProductPost(canvas,art,product) {
   ctx.font = 'bold 58px Arial';
   ctx.fillText(format.format(product.price) + ' د.ع',width / 2,height - 94,960);
 }
-function renderProductPostArt(form) {
+async function renderProductPostArt(form) {
   const panel = form.querySelector('[data-product-post-art]');
   if (!panel) return;
   const message = panel.querySelector('[data-post-art-message]');
@@ -360,10 +359,18 @@ function renderProductPostArt(form) {
     message.textContent = 'اختار صورة حتى تتولّد النسختين.';
     return;
   }
-  const objectUrl = file ? URL.createObjectURL(file) : '';
+  let uploaded = '';
+  if (file) {
+    message.textContent = 'جاري تجهيز الصورة…';
+    try { uploaded = await readCatalogImage(file,!form.elements.keepOriginalPhoto.checked); }
+    catch (error) {
+      if (panel.dataset.renderToken === token) message.textContent = error.message;
+      return;
+    }
+    if (!form.isConnected || panel.dataset.renderToken !== token) return;
+  }
   const art = new Image();
   art.onload = () => {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
     if (!form.isConnected || panel.dataset.renderToken !== token) return;
     const product = {name:form.elements.name.value.trim(),price:Number(form.elements.price.value),old:Number(form.elements.oldPrice.value)};
     for (const canvas of panel.querySelectorAll('[data-post-format]')) {
@@ -376,10 +383,9 @@ function renderProductPostArt(form) {
     message.textContent = '';
   };
   art.onerror = () => {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
     if (panel.dataset.renderToken === token) message.textContent = 'تعذّر فتح الصورة.';
   };
-  if (objectUrl) art.src = objectUrl;
+  if (uploaded) art.src = uploaded;
   else {
     const template = document.createElement('template');
     template.innerHTML = photo(image);
@@ -471,7 +477,7 @@ function startOperations() {
   view.addEventListener('change', event => {
     const field = event.target;
     if (previewAsManager && field.form?.dataset.content === 'products' &&
-      ['image','name','price','oldPrice'].includes(field.name)) renderProductPostArt(field.form);
+      ['image','name','price','oldPrice','keepOriginalPhoto'].includes(field.name)) renderProductPostArt(field.form);
   });
   view.addEventListener('input', event => {
     if (!previewAsManager) return;

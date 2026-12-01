@@ -9,7 +9,12 @@ const photo = (name, alt = '', css = '') => {
   const src = /^data:image\/(webp|png);base64,[a-z0-9+/=]+$/i.test(name) ? name : './' + name + '.webp';
   return '<img class="' + css + '" src="' + escape(src) + '" alt="' + escape(alt) + '">';
 };
-const previewAsManager = new URLSearchParams(location.search).get('view') !== 'customer';
+const previewAsManager = document.body.dataset.siteRole === 'manager';
+function customerStoreUrl() {
+  const url = new URL('./',location.href);
+  url.searchParams.set('view','customer');
+  return url;
+}
 const orderLabel = previewAsManager ? 'إدارة الطلبات' : 'طلباتي';
 const defaultSettings = {name:'لمسة بيوتي', contact:'', delivery:4000};
 const orderStatuses = {
@@ -46,7 +51,7 @@ function notify(message, cartLink = false) {
   noticeTimer = setTimeout(() => { notice.textContent = ''; }, cartLink ? 6000 : 2400);
 }
 function route() {
-  const [path, param] = (location.hash.slice(1) || 'home').split('/');
+  const [path, param] = (location.hash.slice(1) || (previewAsManager ? 'manage' : 'home')).split('/');
   return {path, param};
 }
 function updateNavigation() {
@@ -54,11 +59,15 @@ function updateNavigation() {
   const tab = ({shop:'categories',product:'categories',checkout:'cart',review:'cart',login:'account',signup:'account',
     orders:'account',manage:'account',operations:'account','expiry-notifications':'account',profile:'account',settings:'account',order:'account'})[path] || path;
   document.querySelectorAll('nav a').forEach(link => {
-    if (link.hash === '#' + tab) link.setAttribute('aria-current','page');
+    const {param} = route();
+    const active = previewAsManager ? (path === 'manage' && param?.startsWith('products') ? 'manage/products' :
+      path === 'order' ? 'orders' : path === 'operations' ? 'operations' : path === 'orders' ? 'orders' : 'manage') : tab;
+    if (link.hash === '#' + active) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   });
   const count = state.cart.reduce((total,line) => total + line.qty,0);
-  document.querySelector('#count').textContent = count ? format.format(count) : '';
+  const badge = document.querySelector('#count');
+  if (badge) badge.textContent = count ? format.format(count) : '';
 }
 function productName(product) {
   return language === 'en' && product.nameEn ? product.nameEn : product.name;
@@ -373,7 +382,7 @@ function render(scroll = false) {
   localize(view);
   const productEditor = view.querySelector('form[data-content=products]');
   if (productEditor) renderProductPostArt(productEditor);
-  document.title = translate(state.settings.name);
+  document.title = (previewAsManager ? translate('لوحة الإدارة') + ' | ' : '') + translate(state.settings.name);
   document.querySelector('#store-brand').lastChild.textContent = ' ' + translate(state.settings.name);
   updateNavigation();
   if (scroll) window.scrollTo(0,0);
@@ -587,7 +596,7 @@ function showMenuSections(show) {
   menuCategories.setAttribute('aria-expanded',String(show));
   if (!show) return;
   menuSectionLinks.innerHTML = categories.map(category =>
-    '<li><a href="#shop/' + category[0] + '">' + escape(categoryName(category)) + '</a></li>'
+    '<li><a href="#' + (previewAsManager ? 'manage/categories:' : 'shop/') + category[0] + '">' + escape(categoryName(category)) + '</a></li>'
   ).join('');
   if (!categories.length) menuSectionLinks.innerHTML = '<li>' +
     (language === 'en' ? 'No categories yet.' : 'ماكو أقسام مضافة حالياً.') + '</li>';

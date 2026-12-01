@@ -53,8 +53,7 @@ function managementPage(param = '') {
     ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],
     ['settings','إعدادات المتجر','الاسم والتواصل والتوصيل']
   ];
-  const preview = new URL(location.href);
-  preview.searchParams.set('view','customer');
+  const preview = customerStoreUrl();
   preview.hash = 'home';
   return `<section class="admin-dashboard"><div class="row admin-heading"><h1>لوحة إدارة ${escape(state.settings.name)}</h1>
     <a class="button secondary" href="${escape(preview.href)}" target="_blank" rel="noopener">معاينة المتجر</a></div>

@@ -206,6 +206,7 @@ function catalogManagement(kind, edit) {
   const item = edit === undefined || edit === 'new' ? undefined : list[index];
   const base = '#manage/' + kind;
   const heading = `<a class="button secondary" href="#manage">‹ لوحة الإدارة</a><h1>${managementLabels[kind]}</h1>`;
+  if (kind === 'products' && edit === 'backup') return heading + catalogBackupPanel();
   if (kind === 'products' && edit === 'quick') return heading + quickProductForm();
   const alert = kind === 'products' && ['low','expiry','soon','expired'].includes(edit) ? edit : '';
   if (copyId) {
@@ -228,7 +229,7 @@ function catalogManagement(kind, edit) {
     <option value="soon"${alert === 'soon' ? ' selected' : ''}>قريب من انتهاء الصلاحية</option>
     <option value="expired"${alert === 'expired' ? ' selected' : ''}>منتهي الصلاحية</option></select></label></div>` : '';
   return heading + `<a class="button" href="${base}:new">إضافة ${{categories:'قسم',products:'منتج',banners:'إعلان'}[kind]}</a>` +
-    (kind === 'products' ? ' <a class="button secondary" href="#manage/products:quick">إضافة منتج سريع</a>' : '') + filter +
+    (kind === 'products' ? ' <a class="button secondary" href="#manage/products:quick">إضافة منتج سريع</a> <a class="button secondary" href="#manage/products:backup">نسخة المنتجات</a>' : '') + filter +
     '<div id="admin-list">' + catalogRows(kind,'','',alert) + '</div>';
 }
 
@@ -370,6 +371,129 @@ document.addEventListener('click', event => {
   if (!button) return;
   try { deleteCatalogItem(button.dataset.catalogDelete,button.dataset.catalogId); }
   catch { notify('تعذّر حفظ الحذف.'); }
+});
+
+function catalogBackupPanel() {
+  return `<section class="panel narrow">
+    <h2>نسخة المنتجات والأقسام</h2>
+    <p>الملف يحتوي صور المنتجات والأقسام وكلفة الشراء. احتفظ به بمكان خاص.</p>
+    <button type="button" data-catalog-export>تصدير نسخة</button>
+    <hr>
+    <label>اختار ملف النسخة<input type="file" id="catalog-backup-file" accept=".json,application/json"></label>
+    <button type="button" class="secondary" data-catalog-import>استيراد نسخة</button>
+    <p class="muted">الاستيراد يضيف العناصر الجديدة. العناصر الموجودة تبقى بنسختها الحالية.</p>
+    <p id="catalog-backup-status" role="status"></p>
+    <a class="button secondary" href="#manage/products">رجوع للمنتجات</a>
+  </section>`;
+}
+
+function catalogBackupData() {
+  return {format:'lamsa-beauty-catalog',version:1,categories,
+    products:products.filter(product => !product.deleted).map(product => {
+      const {accountingOpening,stock,variants,...fields} = product;
+      const available = availableStock(product);
+      return {...fields,stock:Number.isFinite(available) ? available : null,
+        variants:variants?.map(variant => ({...variant,stock:availableStock(product,variant.name)}))};
+    })};
+}
+
+function catalogBackupImage(value) {
+  if (typeof value !== 'string' || !/^(?:[a-z0-9_-]+|data:image\/(?:webp|png);base64,[a-z0-9+/=]+)$/i.test(value)) {
+    throw new Error('ملف النسخة يحتوي على مسار صورة غير صالح.');
+  }
+  return value;
+}
+
+function mergeCatalogBackup(backup) {
+  if (backup?.format !== 'lamsa-beauty-catalog' || backup.version !== 1 ||
+      !Array.isArray(backup.categories) || !Array.isArray(backup.products)) {
+    throw new Error('اختار ملف نسخة منتجات لمسة بيوتي.');
+  }
+  const validId = value => typeof value === 'string' && /^[a-z0-9_-]{1,100}$/i.test(value);
+  const integer = value => Number.isSafeInteger(value) && value >= 0;
+  const nextCategories = [...categories];
+  const nextProducts = [...products];
+  const sectionIds = new Set(categories.map(([id]) => id));
+  const productIds = new Set(products.map(product => product.id));
+  for (const section of backup.categories) {
+    if (!Array.isArray(section) || !validId(section[0]) || typeof section[1] !== 'string' || !section[1].trim()) {
+      throw new Error('ملف النسخة يحتوي على قسم غير صالح.');
+    }
+    const [id,name,image,english] = section;
+    if (sectionIds.has(id)) continue;
+    nextCategories.push([id,name.trim().slice(0,80),catalogBackupImage(image || id),typeof english === 'string' ? english.slice(0,80) : '']);
+    sectionIds.add(id);
+  }
+  for (const item of backup.products) {
+    if (!validId(item?.id) || typeof item.name !== 'string' || !item.name.trim() ||
+      !integer(item.price) || item.price === 0 || (item.stock != null && !integer(item.stock))) {
+      throw new Error('ملف النسخة يحتوي على منتج غير صالح.');
+    }
+    if (productIds.has(item.id)) continue;
+    const product = {id:item.id,name:item.name.trim().slice(0,80),price:item.price,
+      category:sectionIds.has(item.category) ? item.category : '',image:catalogBackupImage(item.image),
+      stock:item.stock == null ? null : item.stock + soldQuantity(item.id),
+      hidden:item.hidden === true,quickAdded:item.quickAdded === true};
+    for (const key of ['nameEn','description','descriptionEn','brand','size','skin','coverage','usage','shadeName','type','barcode','serialNumber']) {
+      if (typeof item[key] === 'string') product[key] = item[key].slice(0,600);
+    }
+    if (typeof item.expiry === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.expiry)) product.expiry = item.expiry;
+    if (integer(item.purchaseCost)) product.purchaseCost = item.purchaseCost;
+    if (integer(item.old) && item.old > item.price) product.old = item.old;
+    if (item.detail) product.detail = catalogBackupImage(item.detail);
+    if (Array.isArray(item.gallery)) product.gallery = item.gallery.slice(0,3).map(catalogBackupImage);
+    if (Array.isArray(item.shades)) product.shades = item.shades.filter(shade => typeof shade === 'string' && !/[<>"&]/.test(shade)).slice(0,30);
+    if (Array.isArray(item.variants)) {
+      const names = new Set();
+      product.variants = item.variants.slice(0,30).map(variant => {
+        if (typeof variant?.name !== 'string' || !variant.name.trim() || names.has(variant.name) ||
+          typeof variant.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(variant.color) || !integer(variant.stock)) {
+          throw new Error('ملف النسخة يحتوي على درجة غير صالحة.');
+        }
+        names.add(variant.name);
+        return {name:variant.name,color:variant.color,nameEn:typeof variant.nameEn === 'string' ? variant.nameEn : '',
+          stock:variant.stock + soldQuantity(item.id,variant.name)};
+      });
+    }
+    product.publishedOn = Array.isArray(item.publishedOn) ?
+      item.publishedOn.filter(key => typeof key === 'string' && Object.hasOwn(productPublicationPlatforms,key)) : [];
+    nextProducts.push(product);
+    productIds.add(product.id);
+  }
+  const addedProducts = nextProducts.length - products.length;
+  const addedCategories = nextCategories.length - categories.length;
+  if (addedProducts || addedCategories) writeCatalogSnapshot({categories:nextCategories,products:nextProducts});
+  return {addedProducts,addedCategories};
+}
+
+document.addEventListener('click', async event => {
+  const button = event.target.closest('[data-catalog-export],[data-catalog-import]');
+  if (!button || !previewAsManager || button.disabled) return;
+  const status = document.querySelector('#catalog-backup-status');
+  if (!status) return;
+  if (button.hasAttribute('data-catalog-export')) {
+    const file = new Blob([JSON.stringify(catalogBackupData())],{type:'application/json'});
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'lamsa-beauty-catalog-' + new Date().toISOString().slice(0,10) + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url),10000);
+    status.textContent = 'تم تجهيز ملف النسخة للتنزيل.';
+    return;
+  }
+  const file = document.querySelector('#catalog-backup-file').files[0];
+  if (!file || file.size > 16 * 1024 * 1024) { status.textContent = 'اختار ملف JSON بحجم أقل من 16 MB.'; return; }
+  button.disabled = true;
+  try {
+    const backup = JSON.parse(await file.text());
+    if (!status.isConnected) return;
+    const {addedProducts,addedCategories} = mergeCatalogBackup(backup);
+    status.textContent = 'تم الاستيراد. المنتجات الجديدة: ' + addedProducts + '، الأقسام الجديدة: ' + addedCategories + '.';
+  } catch (error) {
+    status.textContent = error.name === 'QuotaExceededError' ? 'مساحة المتصفح ما تكفي للنسخة.' :
+      error instanceof SyntaxError ? 'ملف JSON غير صالح.' : error.message;
+  } finally { button.disabled = false; }
 });
 
 function moveCatalogItem(value) {

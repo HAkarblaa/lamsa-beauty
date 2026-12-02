@@ -64,6 +64,7 @@ function takeBatches(batches, product, warehouse, qty, day, includeExpired = fal
 function applyOperation(book, kind, data, id = operationsId(), day = localDay()) {
   if (!Object.hasOwn(entryNames,kind) || kind === 'stockOpening') throw new Error('العملية غير معروفة.');
   const product = products.find(p => p.id === data.get('product'));
+  if (product?.deleted && ['purchase','sale'].includes(kind)) throw new Error('هذا المنتج محذوف من الكتالوج.');
   const party = (data.get('party') || '').trim();
   const warehouse = data.get('warehouse');
   const destination = data.get('destination');
@@ -249,9 +250,9 @@ function stockPage() {
       '<p class="panel">أضف فاتورة شراء حتى يظهر المخزون هنا.</p>');
 }
 
-function productSelect(selected = '') {
+function productSelect(selected = '',includeDeleted = false) {
   return '<label>المنتج<select name="product" required><option value="">اختار المنتج</option>' +
-    products.map(p => `<option value="${escape(p.id)}" ${p.id === selected ? 'selected' : ''}>${escape(p.name)}${p.barcode ? ' · ' + escape(p.barcode) : ''}</option>`).join('') + '</select></label>';
+    products.filter(p => includeDeleted || !p.deleted).map(p => `<option value="${escape(p.id)}" ${p.id === selected ? 'selected' : ''}>${escape(p.name)}${p.barcode ? ' · ' + escape(p.barcode) : ''}</option>`).join('') + '</select></label>';
 }
 
 function operationForm(kind, invoice) {
@@ -261,7 +262,7 @@ function operationForm(kind, invoice) {
   const number = (name,label,min = 1) => `<label>${label}<input type="number" name="${name}" min="${min}" max="1000000000" step="1" required></label>`;
   const expiry = '<label>تاريخ انتهاء الدفعة<input name="expiry" placeholder="DD/MM/YYYY" maxlength="10" dir="ltr"></label>';
   let fields = '';
-  if (inventory) fields += productSelect() + '<label>المخزن' + warehouse('warehouse') + '</label>' +
+  if (inventory) fields += productSelect('',kind === 'count' || kind === 'transfer') + '<label>المخزن' + warehouse('warehouse') + '</label>' +
     (kind === 'count' ? '<p id="count-on-hand">الرصيد بالنظام · 0</p>' : '') +
     number('qty',kind === 'count' ? 'العدد الفعلي' : 'الكمية',kind === 'count' ? 0 : 1);
   if (kind === 'transfer') fields += '<label>إلى المخزن' + warehouse('destination') + '</label>';

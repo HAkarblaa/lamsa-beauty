@@ -42,11 +42,11 @@ function managementPage(param = '') {
   const [kind, edit] = param.split(':');
   if (Object.hasOwn(managementLabels,kind)) return catalogManagement(kind,edit);
   const pending = state.orders.filter(order => !['delivered','cancelled'].includes(order.status)).length;
-  const low = products.filter(p => productAlerts(p).includes('low')).length;
-  const expiry = products.filter(p => productAlerts(p).includes('expiry')).length;
+  const low = products.filter(p => !p.deleted && productAlerts(p).includes('low')).length;
+  const expiry = products.filter(p => !p.deleted && productAlerts(p).includes('expiry')).length;
   const tiles = [
     ['manage/categories','الأقسام',categories.length + ' قسم'],
-    ['manage/products','المنتجات',products.length + ' منتج'],
+    ['manage/products','المنتجات',products.filter(p => !p.deleted).length + ' منتج'],
     ['manage/banners','أشرطة الإعلانات',banners.length + ' إعلان'],
     ['orders','الطلبات',pending + ' طلب قيد المتابعة'],
     ['operations','المحاسبة وإدارة المخازن','فواتير ومخزون وصندوق وأرباح'],
@@ -209,14 +209,14 @@ function catalogManagement(kind, edit) {
   if (kind === 'products' && edit === 'quick') return heading + quickProductForm();
   const alert = kind === 'products' && ['low','expiry','soon','expired'].includes(edit) ? edit : '';
   if (copyId) {
-    const source = products.find(product => product.id === copyId);
+    const source = products.find(product => product.id === copyId && !product.deleted);
     if (!source) return heading + '<p>العنصر غير موجود.</p>';
     const draft = {...source,id:'',barcode:'',serialNumber:'',expiry:'',stock:0,hidden:true,publishedOn:[],
       variants:source.variants?.map(variant => ({...variant,stock:0}))};
     return heading + '<a class="button secondary" href="#manage/products">رجوع</a>' + catalogForm(kind,draft,-1,copyId);
   }
   if (edit !== undefined && !alert) {
-    if (edit !== 'new' && !item) return heading + '<p>العنصر غير موجود.</p>';
+    if (edit !== 'new' && (!item || item.deleted)) return heading + '<p>العنصر غير موجود.</p>';
     return heading + '<a class="button secondary" href="' + base + '">رجوع</a>' + catalogForm(kind,item,index);
   }
   const filter = kind === 'products' ? `<div class="admin-filters"><label>بحث بالاسم أو الباركود أو الرقم التسلسلي<input id="admin-search" type="search"></label>
@@ -235,6 +235,7 @@ function catalogManagement(kind, edit) {
 function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
   const list = catalogLists[kind];
   const rows = list.map((item,index) => {
+    if (kind === 'products' && item.deleted) return '';
     const isCategory = kind === 'categories';
     const id = isCategory ? item[0] : item.id ?? index;
     const name = isCategory ? item[1] : item.name ?? item.title;
@@ -259,7 +260,9 @@ function catalogRows(kind, query = '', category = '', alert = '', brand = '') {
       </div><div class="admin-actions">
       <a class="button secondary" href="#manage/${kind}:${id}">${['soon','expired'].includes(alert) ? 'تعديل الصلاحية' : 'تعديل'}</a>
       ${kind === 'products' ? `<a class="button secondary" href="#manage/products:copy-${id}">نسخ المنتج</a> <a class="button secondary" href="#operations/marketing:${id}">تجهيز للنشر</a>` : ''}
-      ${kind === 'products' && ['soon','expired'].includes(alert) ? `<button type="button" class="secondary" data-expiry-hide="${id}">${item.hidden ? 'إظهار المنتج' : 'إخفاء المنتج'}</button>` : ''}${moves}</div></article>`;
+      ${kind === 'products' && ['soon','expired'].includes(alert) ? `<button type="button" class="secondary" data-expiry-hide="${id}">${item.hidden ? 'إظهار المنتج' : 'إخفاء المنتج'}</button>` : ''}${moves}
+      ${['products','categories'].includes(kind) ? `<button type="button" class="secondary" data-catalog-delete="${kind}" data-catalog-id="${escape(id)}">حذف</button>` : ''}
+      </div></article>`;
   }).join('');
   return rows || '<p class="panel">ماكو عناصر للعرض.</p>';
 }
@@ -270,7 +273,7 @@ function catalogForm(kind, item, index, copyId = '') {
   const name = isCategory ? item?.[1] : item?.name ?? item?.title;
   const image = isCategory ? item?.[2] || item?.[0] : item?.image;
   const selected = isBanner ? item?.route.split('/')[1] : item?.category;
-  const allowUnassigned = item?.quickAdded && !item.category;
+  const allowUnassigned = item && !item.category;
   const category = isCategory ? '' : `<label>القسم<select name="category" ${isBanner ? 'required' : ''}>${categoryOptions(selected,
     allowUnassigned ? '<option value="">بدون قسم</option>' : '<option value="">اختار القسم</option>')}</select></label>
     ${kind === 'products' ? newProductCategoryFields() : ''}`;
@@ -330,14 +333,44 @@ function catalogForm(kind, item, index, copyId = '') {
     <div class="chips"><button type="submit">حفظ</button><a class="button secondary" href="#manage/${kind}">إلغاء</a></div></form>`;
 }
 
-function persistCatalog(kind, next, nextCategories) {
-  const current = catalogLists[kind];
-  const snapshot = {...catalogLists,[kind]:next};
-  if (nextCategories) snapshot.categories = nextCategories;
-  localStorage.setItem(contentKey, JSON.stringify(snapshot));
-  current.splice(0,current.length,...next);
-  if (nextCategories) categories.splice(0,categories.length,...nextCategories);
+function writeCatalogSnapshot(changes) {
+  localStorage.setItem(contentKey, JSON.stringify({...catalogLists,...changes}));
+  for (const [kind,items] of Object.entries(changes)) {
+    const current = catalogLists[kind];
+    current.splice(0,current.length,...items);
+  }
 }
+function persistCatalog(kind, next, nextCategories) {
+  const changes = {[kind]:next};
+  if (nextCategories) changes.categories = nextCategories;
+  writeCatalogSnapshot(changes);
+}
+
+function deleteCatalogItem(kind,id) {
+  if (!previewAsManager) return;
+  if (kind === 'products') {
+    const item = products.find(p => p.id === id && !p.deleted);
+    if (!item || !window.confirm('تحذف «' + item.name + '» من المتجر؟ تبقى حركات المخزون والفواتير محفوظة.')) return;
+    writeCatalogSnapshot({products:products.map(p => p === item ? {...p,deleted:true,hidden:true} : p)});
+  } else if (kind === 'categories') {
+    const section = categories.find(([key]) => key === id);
+    if (!section || !window.confirm('تحذف قسم «' + section[1] + '»؟ منتجاته تبقى بالمتجر بدون قسم.')) return;
+    writeCatalogSnapshot({
+      categories:categories.filter(([key]) => key !== id),
+      products:products.map(product => product.category === id ? {...product,category:''} : product),
+      banners:banners.map(banner => banner.route === 'shop/' + id ? {...banner,route:'shop'} : banner)
+    });
+  } else return;
+  render();
+  notify('تم الحذف.');
+}
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-catalog-delete]');
+  if (!button) return;
+  try { deleteCatalogItem(button.dataset.catalogDelete,button.dataset.catalogId); }
+  catch { notify('تعذّر حفظ الحذف.'); }
+});
 
 function moveCatalogItem(value) {
   if (!previewAsManager) return;
@@ -470,7 +503,7 @@ async function saveCatalogItem(form, data) {
         const image = newCategoryImage?.size ? await readCatalogImage(newCategoryImage) : 'quick-product-placeholder';
         category = 'custom-' + crypto.randomUUID();
         nextCategories = [...categories,[category,newCategoryName,image]];
-      } else if (!(source?.quickAdded && !source.category && !category) && !categories.some(([id]) => id === category)) {
+      } else if (!(source && !source.category && !category) && !categories.some(([id]) => id === category)) {
         throw new Error('اختار قسم موجود أو أضف قسم جديد.');
       }
       const files = data.getAll('gallery').filter(file => file.size);
@@ -665,7 +698,7 @@ function expiryNotifications() {
 }
 function updateExpiryBell() {
   if (!previewAsManager) return;
-  const count = products.filter(product => expiryStatus(product.expiry)).length;
+  const count = products.filter(product => !product.deleted && expiryStatus(product.expiry)).length;
   document.querySelector('#expiry-notice-count').textContent = count ? format.format(count) : '';
 }
 function productAlerts(product) {

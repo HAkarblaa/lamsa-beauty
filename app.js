@@ -27,7 +27,7 @@ let state;
 try { state = {...initial, ...JSON.parse(localStorage.getItem(key))}; }
 catch { state = {...initial}; }
 let checkoutDraft = null;
-const activeProductIds = new Set(products.map(product => product.id));
+const activeProductIds = new Set(products.filter(product => !product.deleted).map(product => product.id));
 state.cart = state.cart.filter(line => activeProductIds.has(line.id));
 state.favorites = state.favorites.filter(id => activeProductIds.has(id));
 state.coupon = false;
@@ -76,7 +76,7 @@ function categoryName(category) {
   return language === 'en' && category?.[3] ? category[3] : category?.[1];
 }
 function productVisible(product) {
-  return !product.hidden && !(state.settings.hideExpired && expiryStatus(product.expiry) === 'expired');
+  return !product.deleted && !product.hidden && !(state.settings.hideExpired && expiryStatus(product.expiry) === 'expired');
 }
 function searchKey(value) {
   return (value || '').normalize('NFKD').replace(/[ً-ٟـ]/g,'').replace(/[أإآ]/g,'ا').toLowerCase();
@@ -358,6 +358,9 @@ function storeBackground() {
 function render(scroll = false) {
   const {path,param} = route();
   view.dataset.page = path;
+  const deletedIds = new Set(products.filter(p => p.deleted).map(p => p.id));
+  state.cart = state.cart.filter(line => !deletedIds.has(line.id));
+  state.favorites = state.favorites.filter(id => !deletedIds.has(id));
   clearInterval(timer);
   const pages = {home, categories:() => '<h1>الأقسام</h1>' + (categories.length ? categoryCards() : '<p class="panel">ماكو أقسام مضافة حالياً.</p>'),
     shop:() => shop(param), product:() => detail(param), cart, checkout, review:reviewOrder, login:() => login(), signup:() => login(true),

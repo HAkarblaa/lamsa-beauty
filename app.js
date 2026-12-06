@@ -35,7 +35,7 @@ let timer;
 let noticeTimer;
 
 function save() {
-  localStorage.setItem(key, JSON.stringify({cart:state.cart,favorites:state.favorites}));
+  localStorage.setItem(key, JSON.stringify({cart:state.cart,favorites:guestFavorites || state.favorites}));
   updateNavigation();
 }
 function notify(message, cartLink = false) {
@@ -162,6 +162,7 @@ function shop(id) {
     (shades ? '<label>الدرجة<select id="shade-filter"><option value="">كل الدرجات</option>' + shades + '</select></label>' : '') +
     '<label>أقل سعر<input id="price-min" type="number" min="0"></label><label>أعلى سعر<input id="price-max" type="number" min="0"></label>';
   return '<h1>' + escape(categoryName(category) || 'كل المنتجات') + '</h1>' + searchBox() +
+    (accountReview?.status === 'approved' ? '<button class="secondary" data-save-search>حفظ البحث</button>' : '') +
     '<div class="admin-filters">' + filter + filters + '<label>ترتيب المنتجات<select id="sort"><option value="">الافتراضي</option>' +
     '<option value="low">السعر من الأقل</option><option value="high">السعر من الأعلى</option></select></label></div><div id="results"></div>';
 }
@@ -315,7 +316,7 @@ function account() {
     '<a class="button secondary" href="#signup">إنشاء حساب</a></div><a href="#orders">طلباتي</a>';
   return '<h1>حسابي</h1><div class="panel"><h2>' + escape(state.profile.name) + '</h2>' +
     escape(state.profile.identifier || '') + '</div>' + accountReviewMessage() + '<div class="panel"><a class="line row" href="#orders">طلباتي <span>‹</span></a>' +
-    '<a class="line row" href="#favorites">المفضلة <span>‹</span></a><a class="line row" href="#profile">تعديل الحساب والعنوان <span>‹</span></a></div>' +
+    '<a class="line row" href="#favorites">المفضلة <span>‹</span></a><a class="line row" href="#profile">تعديل الحساب والعنوان <span>‹</span></a><a class="line row" href="#saved-searches">البحث المحفوظ <span>‹</span></a></div>' +
     '<button class="secondary" data-logout>تسجيل الخروج</button>';
 }
 function profile() {
@@ -362,6 +363,7 @@ function render(scroll = false) {
     account, profile, settings, manage:() => managementPage(param), favorites:() => '<h1>المفضلة</h1>' + cards(products.filter(p => productVisible(p) && state.favorites.includes(p.id))),
     orders:() => orderContent(), order:() => orderContent(param)};
   pages['expiry-notifications'] = expiryNotifications;
+  pages['saved-searches'] = savedSearchPage;
   pages['manage-accounts'] = accountManagement;
   pages.operations = () => operationsPage(param);
   view.innerHTML = Object.hasOwn(pages,path) ? pages[path]() : '<h1>الصفحة غير موجودة</h1><a href="#home">الرئيسية</a>';
@@ -374,7 +376,11 @@ function render(scroll = false) {
       }
     }, 6500);
   }
-  if (path === 'shop') updateResults();
+  if (path === 'shop') {
+    if (searchToRestore) document.querySelector('#search').value = searchToRestore;
+    searchToRestore = '';
+    updateResults();
+  }
   document.documentElement.style.setProperty('--store-bg',storeBackground());
   view.classList.toggle('has-purchase-bar',Boolean(view.querySelector('.purchase-bar')));
   updateExpiryBell();
@@ -433,6 +439,23 @@ view.addEventListener('click', async event => {
   if (button.hasAttribute('data-stop-barcode')) { stopProductBarcodeScan?.(); return; }
   const data = button.dataset;
   if (button.hasAttribute('data-cancel-checkout')) { checkoutDraft = null; location.hash = 'cart'; return; }
+  if (data.openSearch !== undefined) {
+    searchToRestore = data.openSearch;
+    location.hash = 'shop';
+    return;
+  }
+  if (data.saveSearch !== undefined || data.removeSearch !== undefined) {
+    const term = (data.removeSearch ?? document.querySelector('#search')?.value ?? '').trim().slice(0,100);
+    if (!term || button.disabled) return;
+    button.disabled = true;
+    try {
+      await saveSearch(term,data.removeSearch !== undefined);
+      if (data.removeSearch !== undefined) render();
+      notify(data.removeSearch === undefined ? 'تم حفظ البحث.' : 'تم حذف البحث.');
+    } catch (error) { notify(error.message); }
+    finally { button.disabled = false; }
+    return;
+  }
   if (data.importLocalStore !== undefined) {
     if (!previewAsManager || cloudRevision !== 0) return;
     if (!confirm('تنقل المنتجات والأقسام وحركات المحاسبة من هذا المتصفح إلى قاعدة المتجر؟')) return;
@@ -464,7 +487,11 @@ view.addEventListener('click', async event => {
   if (data.slide !== undefined) { slide = Number(data.slide); updateBanner(); }
   if (data.favorite) {
     const id = data.favorite;
-    state.favorites = state.favorites.includes(id) ? state.favorites.filter(item => item !== id) : [...state.favorites,id];
+    if (button.disabled) return;
+    button.disabled = true;
+    try { await toggleSyncedFavorite(id); }
+    catch (error) { notify(error.message); return; }
+    finally { button.disabled = false; }
   } else if (data.quantity) {
     const [index,delta] = data.quantity.split('/').map(Number);
     const id = state.cart[index].id;

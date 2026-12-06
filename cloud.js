@@ -95,6 +95,7 @@ async function loadCloud() {
     state.settings = {...defaultSettings,...snapshot.settings};
     const activeIds = new Set(products.filter(product => !product.deleted).map(product => product.id));
     state.cart = state.cart.filter(line => activeIds.has(line.id));
+    try { await loadSyncedLists(); } catch (error) { notify(error.message); }
     state.favorites = state.favorites.filter(id => activeIds.has(id));
     try { await refreshCloudOrders(); } catch (error) { notify(error.message); }
     cloudReady = true;

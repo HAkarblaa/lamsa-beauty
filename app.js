@@ -363,6 +363,7 @@ function render(scroll = false) {
     account, profile, settings, manage:() => managementPage(param), favorites:() => '<h1>المفضلة</h1>' + cards(products.filter(p => productVisible(p) && state.favorites.includes(p.id))),
     orders:() => orderContent(), order:() => orderContent(param)};
   pages['expiry-notifications'] = expiryNotifications;
+  pages.notifications = inboxPage;
   pages['saved-searches'] = savedSearchPage;
   pages['manage-accounts'] = accountManagement;
   pages.operations = () => operationsPage(param);
@@ -534,7 +535,14 @@ view.addEventListener('submit', async event => {
     return;
   }
   if (!cloudReady) return;
-  if (form.dataset.reviewAccount && previewAsManager) {
+  if (form.id === 'send-notice' && previewAsManager) {
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try { await sendStoreNotice(data); render(); notify('تم إرسال الإشعار.'); }
+    catch (error) { notify(error.message); }
+    finally { button.disabled = false; }
+  } else if (form.dataset.reviewAccount && previewAsManager) {
     const button = form.querySelector('button');
     if (button.disabled) return;
     button.disabled = true;
@@ -676,6 +684,9 @@ window.addEventListener('hashchange', async () => {
   stopProductBarcodeScan?.();
   if (quickAddDialog.open) quickAddDialog.close();
   if (quickMenu.open) quickMenu.close();
+  if (route().path === 'notifications') {
+    try { await loadInbox(); } catch (error) { notify(error.message); }
+  }
   if (route().path === 'manage-accounts' && previewAsManager) {
     try { await refreshAccountList(); } catch (error) { notify(error.message); }
   }

@@ -102,6 +102,7 @@ async function loadCloud() {
     document.querySelector('nav').hidden = false;
     document.querySelector('.header-actions').hidden = false;
     if (previewAsManager && route().path === 'manage-accounts') await refreshAccountList();
+    if (route().path === 'notifications') await loadInbox();
     render();
   } catch (error) {
     console.error(error);

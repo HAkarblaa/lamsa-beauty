@@ -231,7 +231,8 @@ function detail(id) {
           ' · <small>المتوفر ' + format.format(stock) + '</small>' : '') + '</label>';
     }).join('') + '</fieldset>' : '') +
     '<label>الكمية<input name="qty" type="number" min="1" max="99" value="1" required></label>' +
-    '<div class="purchase-bar"><button class="full"' + (availableStock(p) === 0 ? ' disabled>نفد المخزون' : '>أضيفي للسلة') + '</button></div></form></section>';
+    '<div class="purchase-bar"><button class="full"' + (availableStock(p) === 0 ? ' disabled>نفد المخزون' : '>أضيفي للسلة') + '</button></div></form>' +
+    (accountReview?.status === 'approved' && !previewAsManager ? '<p><a href="#report/' + encodeURIComponent(p.id) + '">إبلاغ عن المنتج</a></p>' : '') + '</section>';
 }
 function totals() {
   const subtotal = state.cart.reduce((sum,line) => sum + products.find(p => p.id === line.id).price * line.qty,0);
@@ -363,6 +364,8 @@ function render(scroll = false) {
     account, profile, settings, manage:() => managementPage(param), favorites:() => '<h1>المفضلة</h1>' + cards(products.filter(p => productVisible(p) && state.favorites.includes(p.id))),
     orders:() => orderContent(), order:() => orderContent(param)};
   pages['expiry-notifications'] = expiryNotifications;
+  pages.audit = auditPage;
+  pages.report = () => productReportPage(param);
   pages.notifications = inboxPage;
   pages['saved-searches'] = savedSearchPage;
   pages['manage-accounts'] = accountManagement;
@@ -440,6 +443,17 @@ view.addEventListener('click', async event => {
   if (button.hasAttribute('data-stop-barcode')) { stopProductBarcodeScan?.(); return; }
   const data = button.dataset;
   if (button.hasAttribute('data-cancel-checkout')) { checkoutDraft = null; location.hash = 'cart'; return; }
+  if (data.reviewReport && previewAsManager) {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      cloudResult(await cloud.from('lamsa_reports').update({reviewed:true}).eq('id',data.reviewReport).eq('reviewed',false));
+      await refreshAudit();
+      render();
+    } catch (error) { notify(error.message); }
+    finally { button.disabled = false; }
+    return;
+  }
   if (data.openSearch !== undefined) {
     searchToRestore = data.openSearch;
     location.hash = 'shop';
@@ -535,7 +549,17 @@ view.addEventListener('submit', async event => {
     return;
   }
   if (!cloudReady) return;
-  if (form.id === 'send-notice' && previewAsManager) {
+  if (form.dataset.productReport && accountReview?.status === 'approved') {
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      cloudResult(await cloud.from('lamsa_reports').insert({product_id:form.dataset.productReport,reason:data.get('reason').trim()}));
+      location.hash = 'product/' + form.dataset.productReport;
+      notify('تم إرسال البلاغ.');
+    } catch (error) { notify(error.message); }
+    finally { button.disabled = false; }
+  } else if (form.id === 'send-notice' && previewAsManager) {
     const button = form.querySelector('button');
     if (button.disabled) return;
     button.disabled = true;
@@ -684,6 +708,9 @@ window.addEventListener('hashchange', async () => {
   stopProductBarcodeScan?.();
   if (quickAddDialog.open) quickAddDialog.close();
   if (quickMenu.open) quickMenu.close();
+  if (route().path === 'audit' && previewAsManager) {
+    try { await refreshAudit(); } catch (error) { notify(error.message); }
+  }
   if (route().path === 'notifications') {
     try { await loadInbox(); } catch (error) { notify(error.message); }
   }

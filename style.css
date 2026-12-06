@@ -244,3 +244,5 @@ fieldset label{padding:6px 0}
   .grid.product-grid{gap:6px}
   .product-grid .card strong,.product-grid .card .price,.product-grid .card button{font-size:11px}
 }
+
+nav[hidden], .header-actions[hidden] { display: none; }

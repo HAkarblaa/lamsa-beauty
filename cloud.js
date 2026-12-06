@@ -1,0 +1,103 @@
+const cloud = window.supabase?.createClient(
+  'https://oqqpeqhsanhiflhlulfq.supabase.co',
+  'sb_publishable_Zaf-SBn2YO4vBlKgOHeTaw_npYhF1y2',
+  {auth:{storageKey:'lamsa-auth-' + document.body.dataset.siteRole}}
+);
+let cloudRevision = 0;
+let cloudReady = false;
+let cloudSaving = false;
+let cloudReservations = [];
+let localStoreBackup;
+
+function cloudResult(result) {
+  if (result.error) throw new Error(result.error.message);
+  return result.data;
+}
+
+async function saveWorkspace(changes) {
+  if (!cloudReady || !previewAsManager || cloudSaving) throw new Error('انتظر اكتمال الحفظ.');
+  cloudSaving = true;
+  try {
+    const row = cloudResult(await cloud.from('lamsa_workspace')
+      .update({...changes,revision:cloudRevision+1}).eq('id',true).eq('revision',cloudRevision)
+      .select('revision').maybeSingle());
+    if (!row) throw new Error('البيانات تحدّثت بجهاز ثاني. حدّث الصفحة وأعد التعديل.');
+    cloudRevision = row.revision;
+  } finally { cloudSaving = false; }
+}
+
+async function refreshCloudOrders() {
+  if (!state.profile) return;
+  const rows = cloudResult(await cloud.from('orders')
+    .select('id,customer_name,phone,delivery_address,province,delivery_iqd,status,order_items(catalog_id,product_name,shade,quantity,unit_price_iqd)')
+    .order('created_at',{ascending:false}).limit(previewAsManager ? 1000 : 100));
+  state.orders = rows.map(row => {
+    const items = row.order_items.map(item => ({
+      id:item.catalog_id,name:item.product_name,shade:item.shade,qty:item.quantity,price:item.unit_price_iqd
+    }));
+    return {id:row.id,status:row.status,province:row.province || '',items,
+      name:row.customer_name,phone:row.phone,address:row.delivery_address,
+      total:items.reduce((total,item) => total+item.qty*item.price,row.delivery_iqd)};
+  });
+}
+
+function showCloudGate(message = '') {
+  cloudReady = false;
+  clearInterval(timer);
+  if (quickAddDialog.open) quickAddDialog.close();
+  if (quickMenu.open) quickMenu.close();
+  document.querySelector('nav').hidden = true;
+  document.querySelector('.header-actions').hidden = true;
+  view.innerHTML = '<section class="narrow"><h1>دخول إدارة لمسة بيوتي</h1><form class="panel" id="login">' +
+    '<label>البريد الإلكتروني<input name="identifier" type="email" autocomplete="username" required></label>' +
+    '<label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label>' +
+    '<button class="full">دخول</button></form><p role="status">' + escape(message) +
+    '</p><a class="button secondary" href="./">رجوع للمتجر</a></section>';
+}
+
+async function loadCloud() {
+  if (previewAsManager && !localStoreBackup) {
+    let settings = state.settings;
+    try { settings = JSON.parse(localStorage.getItem(legacyStoreKey))?.settings || settings; } catch {}
+    localStoreBackup = structuredClone({catalog:catalogLists,accounting:operations,settings});
+  }
+
+  try {
+    const {session} = cloudResult(await cloud.auth.getSession());
+    const user = session?.user;
+    state.profile = user ? {name:user.user_metadata?.name || user.email,identifier:user.email,address:user.user_metadata?.address || ''} : null;
+    state.orders = [];
+    let snapshot;
+    if (previewAsManager) {
+      if (!user) { showCloudGate(); return; }
+      if (!cloudResult(await cloud.rpc('is_store_admin'))) {
+        await cloud.auth.signOut();
+        state.profile = null;
+        showCloudGate('هذا الحساب ما عنده صلاحية الإدارة.');
+        return;
+      }
+      const row = cloudResult(await cloud.from('lamsa_workspace').select('*').eq('id',true).single());
+      cloudRevision = row.revision;
+      operations = row.accounting;
+      snapshot = {...row.catalog,settings:row.settings};
+      cloudReservations = (await cloudResult(await cloud.rpc('lamsa_storefront'))).reservations;
+    } else {
+      snapshot = cloudResult(await cloud.rpc('lamsa_storefront'));
+      cloudReservations = snapshot.reservations;
+    }
+    for (const [key,list] of Object.entries(catalogLists)) list.splice(0,list.length,...snapshot[key]);
+    state.settings = {...defaultSettings,...snapshot.settings};
+    const activeIds = new Set(products.filter(product => !product.deleted).map(product => product.id));
+    state.cart = state.cart.filter(line => activeIds.has(line.id));
+    state.favorites = state.favorites.filter(id => activeIds.has(id));
+    await refreshCloudOrders();
+    cloudReady = true;
+    document.querySelector('nav').hidden = false;
+    document.querySelector('.header-actions').hidden = false;
+    render();
+  } catch (error) {
+    console.error(error);
+    if (previewAsManager) showCloudGate('تعذّر تحميل الإدارة. تأكّد من تشغيل ملف SQL وإعداد الاتصال.');
+    else view.innerHTML = '<section class="panel"><h1>تعذّر تحميل المتجر</h1><a class="button" href="">إعادة المحاولة</a></section>';
+  }
+}

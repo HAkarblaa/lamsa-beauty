@@ -18,25 +18,24 @@ function customerStoreUrl() {
 const orderLabel = previewAsManager ? 'إدارة الطلبات' : 'طلباتي';
 const defaultSettings = {name:'لمسة بيوتي', contact:'', delivery:4000};
 const orderStatuses = {
+  pending:'بانتظار التأكيد',
   confirmed:'تم تأكيد الطلب', preparing:'قيد التجهيز', shipped:'خرج للتوصيل',
   delivered:'تم التسليم', cancelled:'ملغي'
 };
-const key = 'lamsa-demo-v1';
+const key = 'lamsa-cart-v2';
+const legacyStoreKey = 'lamsa-demo-v1';
 const initial = {cart:[], favorites:[], orders:[], profile:null, coupon:false, settings:defaultSettings};
 let state;
-try { state = {...initial, ...JSON.parse(localStorage.getItem(key))}; }
+try { state = {...initial, ...JSON.parse(localStorage.getItem(key) || localStorage.getItem(legacyStoreKey))}; }
 catch { state = {...initial}; }
 let checkoutDraft = null;
-const activeProductIds = new Set(products.filter(product => !product.deleted).map(product => product.id));
-state.cart = state.cart.filter(line => activeProductIds.has(line.id));
-state.favorites = state.favorites.filter(id => activeProductIds.has(id));
 state.coupon = false;
 let slide = 0;
 let timer;
 let noticeTimer;
 
 function save() {
-  localStorage.setItem(key, JSON.stringify(state));
+  localStorage.setItem(key, JSON.stringify({cart:state.cart,favorites:state.favorites}));
   updateNavigation();
 }
 function notify(message, cartLink = false) {
@@ -262,9 +261,9 @@ function cart() {
 const provinces = ['بغداد','البصرة','نينوى','أربيل','السليمانية','دهوك','كركوك','الأنبار','صلاح الدين','ديالى','واسط','بابل','كربلاء','النجف','القادسية','المثنى','ذي قار','ميسان','حلبجة'];
 function checkout() {
   if (!state.cart.length) return cart();
+  if (!state.profile) return '<section class="panel narrow"><p>سجّلي الدخول لإتمام الطلب.</p><a class="button" href="#login">تسجيل الدخول</a></section>';
   const draft = checkoutDraft || {};
   return '<section class="narrow"><a class="button secondary" href="#cart">رجوع</a><h1>إتمام الطلب</h1><form id="checkout"><div class="panel"><h2>بيانات الاستلام</h2>' +
-    '<p class="muted">طلب تجريبي. استخدمي بيانات وهمية.</p>' +
     '<label>الاسم الكامل<input name="name" required maxlength="80" value="' + escape(draft.name || '') + '"></label>' +
     '<label>رقم الهاتف<input name="phone" type="tel" inputmode="tel" pattern="[+0-9٠-٩ ]{8,16}" value="' + escape(draft.phone || '') + '" required></label>' +
     '<label>المحافظة<select name="province" required><option value="">اختاري المحافظة</option>' +
@@ -293,12 +292,13 @@ function reviewOrder() {
     '<form id="confirm-order" class="chips"><button>تأكيد الطلب</button><button type="button" class="secondary" data-cancel-checkout>إلغاء</button></form></section>';
 }
 function login(signup = false) {
-  const title = signup ? 'إنشاء حساب تجريبي' : 'تسجيل الدخول';
+  const title = signup ? 'إنشاء حساب' : 'تسجيل الدخول';
   return '<section class="narrow"><h1>' + title + '</h1><form class="panel" id="' + (signup ? 'signup' : 'login') + '">' +
-    '<p class="muted">الحساب للتجربة على هذا الجهاز. استخدمي بيانات وهمية.</p>' +
     (signup ? '<label>الاسم<input name="name" maxlength="80" required></label>' : '') +
-    '<label>رقم الهاتف أو البريد<input name="identifier" maxlength="100" required placeholder="demo@example.com"></label>' +
-    '<button class="full">' + (signup ? title : 'دخول تجريبي') + '</button></form>' +
+    '<label>البريد الإلكتروني<input name="identifier" type="email" autocomplete="username" maxlength="254" required></label>' +
+    '<label>كلمة المرور<input name="password" type="password" minlength="6" autocomplete="' +
+    (signup ? 'new-password' : 'current-password') + '" required></label>' +
+    '<button class="full">' + (signup ? title : 'دخول') + '</button></form>' +
     '<a class="button secondary" href="#' + (signup ? 'login">تسجيل الدخول' : 'signup">إنشاء حساب') + '</a></section>';
 }
 function settings() {
@@ -316,9 +316,9 @@ function settings() {
 function account() {
   if (previewAsManager) return '<h1>حسابي</h1><div class="panel"><h2>' +
     escape(state.settings.name) + '</h2><span class="status">مدير المتجر</span></div>' +
-    '<a class="button" href="#manage">لوحة الإدارة</a>';
+    '<a class="button" href="#manage">لوحة الإدارة</a> <button class="secondary" data-logout>تسجيل الخروج</button>';
   if (!state.profile) return '<h1>حسابي</h1><div class="panel"><a class="button" href="#login">تسجيل الدخول</a> ' +
-    '<a class="button secondary" href="#signup">إنشاء حساب</a></div><a href="#orders">الطلبات التجريبية</a>';
+    '<a class="button secondary" href="#signup">إنشاء حساب</a></div><a href="#orders">طلباتي</a>';
   return '<h1>حسابي</h1><div class="panel"><h2>' + escape(state.profile.name) + '</h2>' +
     escape(state.profile.identifier || '') + '</div><div class="panel"><a class="line row" href="#orders">طلباتي <span>‹</span></a>' +
     '<a class="line row" href="#favorites">المفضلة <span>‹</span></a><a class="line row" href="#profile">تعديل الحساب والعنوان <span>‹</span></a></div>' +
@@ -338,7 +338,7 @@ function orderContent(id) {
   const order = state.orders.find(item => item.id === id);
   if (!order) return '<h1>الطلب غير موجود</h1>';
   const status = order.status || 'confirmed';
-  const editor = previewAsManager ? '<form class="panel" id="order-status" data-order="' + escape(id) +
+  const editor = previewAsManager && !['cancelled','delivered'].includes(status) ? '<form class="panel" id="order-status" data-order="' + escape(id) +
     '"><label>حالة الطلب<select name="status">' + Object.entries(orderStatuses).map(([value,label]) =>
       '<option value="' + value + '"' + (value === status ? ' selected' : '') + '>' + label + '</option>'
     ).join('') + '</select></label><div class="chips"><button>حفظ الحالة</button><a class="button secondary" href="#orders">إلغاء</a></div></form>' : '';
@@ -348,7 +348,7 @@ function orderContent(id) {
   ).join('') + '</div>' : '';
   return '<h1>' + orderStatuses[status] + '</h1><div class="panel"><p>رقم الطلب <bdi>#' + escape(order.id) + '</bdi></p>' +
     '<p><span>المحافظة</span> ' + escape(translate(order.province)) + '</p><p><span>الإجمالي</span> ' + money(order.total) +
-    '</p><p>الدفع عند الاستلام</p><p class="muted">طلب تجريبي محفوظ على هذا الجهاز.</p></div>' +
+    '</p><p>الدفع عند الاستلام</p>' + (previewAsManager ? '<p>' + escape(order.name) + ' · ' + escape(order.phone) + '</p><p>' + escape(order.address) + '</p>' : '') + '</div>' +
     items + editor + '<a class="button" href="#orders">' + orderLabel + '</a>';
 }
 function storeBackground() {
@@ -356,6 +356,7 @@ function storeBackground() {
   return /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#fff9f6';
 }
 function render(scroll = false) {
+  if (!cloudReady) return;
   const {path,param} = route();
   view.dataset.page = path;
   const deletedIds = new Set(products.filter(p => p.deleted).map(p => p.id));
@@ -391,8 +392,8 @@ function render(scroll = false) {
   if (scroll) window.scrollTo(0,0);
 }
 function soldQuantity(id, shade) {
-  return state.orders.reduce((total,order) => order.status === 'cancelled' ? total : total +
-    (order.items || []).reduce((sum,item) => sum + (item.id === id && (shade === undefined || item.shade === shade) ? item.qty : 0),0),0);
+  return cloudReservations.reduce((sum,line) =>
+    sum + (line.id === id && (shade === undefined || line.shade === shade) ? line.qty : 0),0);
 }
 function availableStock(product, shade) {
   if (product.variants?.length) {
@@ -400,7 +401,7 @@ function availableStock(product, shade) {
     const variant = product.variants.find(v => v.name === shade);
     return variant ? Math.max(0,variant.stock - soldQuantity(product.id,shade)) : 0;
   }
-  return product.stock == null ? Infinity : Math.max(0,product.stock - soldQuantity(product.id));
+  return product.stock == null ? 0 : Math.max(0,product.stock - soldQuantity(product.id));
 }
 function cartQuantity(id, shade) {
   return state.cart.reduce((count,line) => count + (line.id === id && (shade === undefined || line.shade === shade) ? line.qty : 0),0);
@@ -429,13 +430,24 @@ view.addEventListener('input', event => {
   }
   if (['search','sort','type-filter','brand-filter','shade-filter','price-min','price-max'].includes(event.target.id)) updateResults();
 });
-view.addEventListener('click', event => {
+view.addEventListener('click', async event => {
+  if (!cloudReady) return;
   const button = event.target.closest('button');
   if (!button) return;
   if (button.hasAttribute('data-scan-barcode')) { scanProductBarcode(button.form); return; }
   if (button.hasAttribute('data-stop-barcode')) { stopProductBarcodeScan?.(); return; }
   const data = button.dataset;
   if (button.hasAttribute('data-cancel-checkout')) { checkoutDraft = null; location.hash = 'cart'; return; }
+  if (data.importLocalStore !== undefined) {
+    if (!previewAsManager || cloudRevision !== 0) return;
+    if (!confirm('تنقل المنتجات والأقسام وحركات المحاسبة من هذا المتصفح إلى قاعدة المتجر؟')) return;
+    try {
+      await saveWorkspace(localStoreBackup);
+      await loadCloud();
+      notify('تم نقل بيانات المتجر.');
+    } catch (error) { notify(error.message); }
+    return;
+  }
   if (data.quickAdd) { openQuickAdd(data.quickAdd); return; }
   if (button.hasAttribute('data-clear-filters')) {
     for (const id of ['search','type-filter','brand-filter','shade-filter','price-min','price-max','sort']) {
@@ -472,83 +484,89 @@ view.addEventListener('click', event => {
     state.cart.splice(Number(data.remove),1);
     if (!state.cart.length) state.coupon = false;
   } else if (data.logout !== undefined) {
-    state.profile = null;
+    try { cloudResult(await cloud.auth.signOut()); }
+    catch { notify('تعذّر تسجيل الخروج.'); return; }
+    checkoutDraft = null;
+    location.hash = previewAsManager ? 'manage' : 'account';
+    await loadCloud();
+    return;
   } else return;
   save();
   render();
 });
-view.addEventListener('submit', event => {
+view.addEventListener('submit', async event => {
   event.preventDefault();
   const form = event.target;
   const data = new FormData(form);
+  if (form.id === 'login' || form.id === 'signup') {
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const credentials = {email:data.get('identifier').trim(),password:data.get('password')};
+      const result = cloudResult(await (form.id === 'signup'
+        ? cloud.auth.signUp({...credentials,options:{data:{name:data.get('name')?.trim()}}})
+        : cloud.auth.signInWithPassword(credentials)));
+      if (!result.session) { notify('افتح رسالة تأكيد البريد وبعدها سجّل الدخول.'); return; }
+      location.hash = previewAsManager ? 'manage' : state.cart.length ? 'checkout' : 'account';
+      await loadCloud();
+    } catch { notify('تعذّر الدخول. تأكّد من البريد وكلمة المرور وتأكيد الحساب.'); }
+    finally { button.disabled = false; }
+    return;
+  }
+  if (!cloudReady) return;
   if (form.dataset.content) {
     saveCatalogItem(form,data);
   } else if (form.id === 'add-form') {
     addProduct(form.dataset.product,data.get('shade'),Number(data.get('qty')));
   } else if (form.id === 'checkout' && state.cart.length) {
     checkoutDraft = Object.fromEntries(['name','phone','province','address'].map(field => [field,data.get(field).trim()]));
+    checkoutDraft.token = crypto.randomUUID();
     if (!checkoutDraft.name || !checkoutDraft.address) { notify('أكمل الاسم والعنوان.'); return; }
     location.hash = 'review';
     if (route().path === 'review') render(true);
   } else if (form.id === 'confirm-order' && checkoutDraft && state.cart.length) {
-    const items = state.cart.map(line => {
-      const product = products.find(p => p.id === line.id);
-      return {...line,name:product.name,price:product.price};
-    });
-    if (items.some(item => {
-      const product = products.find(p => p.id === item.id);
-      const shade = stockScope(product,item);
-      return !productVisible(product) || cartQuantity(item.id,shade) > availableStock(product,shade);
-    })) {
-      notify('المخزون تغيّر. عدّل الكميات بالسلة.');
-      return;
-    }
-    const order = {id:String(Date.now()), province:checkoutDraft.province, total:totals().total, items};
-    const next = {...state,orders:[order,...state.orders],cart:[],coupon:false};
-    try { localStorage.setItem(key,JSON.stringify(next)); }
-    catch { notify('تعذّر حفظ الطلب في المتصفح.'); return; }
-    state = next;
-    updateNavigation();
-    checkoutDraft = null;
-    location.hash = 'order/' + order.id;
-  } else if (form.id === 'login' || form.id === 'signup') {
-    state.profile = {name:data.get('name')?.trim() || 'متسوّقة لمسة بيوتي',identifier:data.get('identifier').trim()};
-    save();
-    location.hash = 'account';
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const draft = checkoutDraft;
+      const id = cloudResult(await cloud.rpc('lamsa_checkout',{
+        token:draft.token,customer:draft.name,telephone:draft.phone,district:draft.province,
+        address:draft.address,lines:state.cart
+      }));
+      checkoutDraft = null;
+      state.cart = [];
+      try { save(); } catch {}
+      location.hash = 'order/' + id;
+      await loadCloud();
+    } catch (error) { notify(error.message); }
+    finally { button.disabled = false; }
   } else if (form.id === 'store-settings' && previewAsManager) {
     const name = data.get('name').trim();
     if (!name) { notify('اكتب اسم المتجر'); return; }
-    state.settings = {name, contact:data.get('contact').trim(), delivery:Number(data.get('delivery')),background:data.get('background'),hideExpired:data.has('hideExpired')};
-    save();
+    const nextSettings = {name, contact:data.get('contact').trim(), delivery:Number(data.get('delivery')),background:data.get('background'),hideExpired:data.has('hideExpired')};
+    try { await saveWorkspace({settings:nextSettings}); }
+    catch (error) { notify(error.message); return; }
+    state.settings = nextSettings;
     render();
     notify('تم حفظ إعدادات المتجر');
   } else if (form.id === 'order-status' && previewAsManager) {
     const order = state.orders.find(item => item.id === form.dataset.order);
     const status = data.get('status');
     if (!order || !Object.hasOwn(orderStatuses,status)) return;
-    if (order.status === 'cancelled' && status !== 'cancelled' && (order.items || []).some(line =>
-      {
-        const product = products.find(product => product.id === line.id);
-        if (!product) return true;
-        const shade = stockScope(product,line);
-        return order.items.reduce((qty,item) => qty + (item.id === line.id && (shade === undefined || item.shade === shade) ? item.qty : 0),0) >
-          availableStock(product,shade);
-      }
-    )) {
-      notify('المخزون الحالي ما يكفي لإعادة تفعيل الطلب.');
-      return;
-    }
-    const next = {...state,orders:state.orders.map(item => item === order ? {...item,status} : item)};
-    try { localStorage.setItem(key,JSON.stringify(next)); }
-    catch { notify('تعذّر حفظ حالة الطلب.'); return; }
-    state = next;
-    render();
-    notify('تم تحديث حالة الطلب');
+    try {
+      cloudResult(await cloud.rpc('lamsa_order_status',{target_order:order.id,next_status:status}));
+      await loadCloud();
+      notify('تم تحديث حالة الطلب');
+    } catch (error) { notify(error.message); }
   } else if (form.id === 'profile') {
     const name = data.get('name').trim();
     if (!name) { notify('اكتب الاسم'); return; }
-    state.profile = {...state.profile, name, address:data.get('address').trim()};
-    save();
+    const address = data.get('address').trim();
+    try { cloudResult(await cloud.auth.updateUser({data:{name,address}})); }
+    catch (error) { notify(error.message); return; }
+    state.profile = {...state.profile,name,address};
     location.hash = 'account';
     notify('تم حفظ التعديلات');
   }
@@ -621,10 +639,14 @@ quickMenu.addEventListener('close', () => {
   menuToggle.setAttribute('aria-expanded','false');
 });
 window.addEventListener('pagehide', () => stopProductBarcodeScan?.());
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', async () => {
+  if (!cloudReady) return;
   stopProductBarcodeScan?.();
   if (quickAddDialog.open) quickAddDialog.close();
   if (quickMenu.open) quickMenu.close();
+  if (['orders','order'].includes(route().path)) {
+    try { await refreshCloudOrders(); } catch (error) { notify(error.message); }
+  }
   render(true);
 });
 document.querySelector('#expiry-bell').hidden = !previewAsManager;
@@ -643,4 +665,4 @@ languageSelect.addEventListener('change', () => {
   }
 });
 startOperations();
-render();
+loadCloud();

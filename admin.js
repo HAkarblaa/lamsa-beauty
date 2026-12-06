@@ -62,7 +62,9 @@ function managementPage(param = '') {
     <a class="button secondary" href="#expiry-notifications"><span>تنبيه الصلاحية</span> · ${expiry}</a>
     </div><div class="admin-grid">${tiles.map(([path,title,summary]) =>
       `<a class="panel admin-tile" href="#${path}"><strong>${title}</strong><span>${summary}</span></a>`
-    ).join('')}</div><p class="muted">البيانات التجريبية محفوظة في هذا المتصفح.</p></section>`;
+    ).join('')}</div>${cloudRevision === 0 && (localStoreBackup.catalog.products.length || localStoreBackup.catalog.categories.length ||
+    localStoreBackup.catalog.banners.length || localStoreBackup.accounting.entries.length || localStoreBackup.accounting.batches.length)
+    ? '<p><button data-import-local-store>نقل بيانات هذا المتصفح إلى المتجر</button></p>' : ''}</section>`;
 }
 
 function categoryOptions(selected = '', placeholder = '') {
@@ -188,8 +190,8 @@ async function saveQuickProduct(form,data) {
     product.serialNumber = serialNumber;
     product.id = 'custom-' + crypto.randomUUID();
     recordProductOpening(product,product.stock);
-    try { persistCatalog('products',[...products,product],nextCategories); }
-    catch { throw new Error('تعذّر الحفظ في المتصفح.'); }
+    try { await persistCatalog('products',[...products,product],nextCategories); }
+    catch (error) { throw new Error(error.message || 'تعذّر الحفظ في Supabase.'); }
     location.hash = 'manage/products';
     notify('تمت إضافة المنتج.');
   } catch (error) {
@@ -334,29 +336,29 @@ function catalogForm(kind, item, index, copyId = '') {
     <div class="chips"><button type="submit">حفظ</button><a class="button secondary" href="#manage/${kind}">إلغاء</a></div></form>`;
 }
 
-function writeCatalogSnapshot(changes) {
-  localStorage.setItem(contentKey, JSON.stringify({...catalogLists,...changes}));
+async function writeCatalogSnapshot(changes) {
+  await saveWorkspace({catalog:{...catalogLists,...changes}});
   for (const [kind,items] of Object.entries(changes)) {
     const current = catalogLists[kind];
     current.splice(0,current.length,...items);
   }
 }
-function persistCatalog(kind, next, nextCategories) {
+async function persistCatalog(kind, next, nextCategories) {
   const changes = {[kind]:next};
   if (nextCategories) changes.categories = nextCategories;
-  writeCatalogSnapshot(changes);
+  await writeCatalogSnapshot(changes);
 }
 
-function deleteCatalogItem(kind,id) {
+async function deleteCatalogItem(kind,id) {
   if (!previewAsManager) return;
   if (kind === 'products') {
     const item = products.find(p => p.id === id && !p.deleted);
     if (!item || !window.confirm('تحذف «' + item.name + '» من المتجر؟ تبقى حركات المخزون والفواتير محفوظة.')) return;
-    writeCatalogSnapshot({products:products.map(p => p === item ? {...p,deleted:true,hidden:true} : p)});
+    await writeCatalogSnapshot({products:products.map(p => p === item ? {...p,deleted:true,hidden:true} : p)});
   } else if (kind === 'categories') {
     const section = categories.find(([key]) => key === id);
     if (!section || !window.confirm('تحذف قسم «' + section[1] + '»؟ منتجاته تبقى بالمتجر بدون قسم.')) return;
-    writeCatalogSnapshot({
+    await writeCatalogSnapshot({
       categories:categories.filter(([key]) => key !== id),
       products:products.map(product => product.category === id ? {...product,category:''} : product),
       banners:banners.map(banner => banner.route === 'shop/' + id ? {...banner,route:'shop'} : banner)
@@ -366,10 +368,10 @@ function deleteCatalogItem(kind,id) {
   notify('تم الحذف.');
 }
 
-document.addEventListener('click', event => {
+document.addEventListener('click', async event => {
   const button = event.target.closest('[data-catalog-delete]');
   if (!button) return;
-  try { deleteCatalogItem(button.dataset.catalogDelete,button.dataset.catalogId); }
+  try { await deleteCatalogItem(button.dataset.catalogDelete,button.dataset.catalogId); }
   catch { notify('تعذّر حفظ الحذف.'); }
 });
 
@@ -404,7 +406,7 @@ function catalogBackupImage(value) {
   return value;
 }
 
-function mergeCatalogBackup(backup) {
+async function mergeCatalogBackup(backup) {
   if (backup?.format !== 'lamsa-beauty-catalog' || backup.version !== 1 ||
       !Array.isArray(backup.categories) || !Array.isArray(backup.products)) {
     throw new Error('اختار ملف نسخة منتجات لمسة بيوتي.');
@@ -462,7 +464,7 @@ function mergeCatalogBackup(backup) {
   }
   const addedProducts = nextProducts.length - products.length;
   const addedCategories = nextCategories.length - categories.length;
-  if (addedProducts || addedCategories) writeCatalogSnapshot({categories:nextCategories,products:nextProducts});
+  if (addedProducts || addedCategories) await writeCatalogSnapshot({categories:nextCategories,products:nextProducts});
   return {addedProducts,addedCategories};
 }
 
@@ -488,7 +490,7 @@ document.addEventListener('click', async event => {
   try {
     const backup = JSON.parse(await file.text());
     if (!status.isConnected) return;
-    const {addedProducts,addedCategories} = mergeCatalogBackup(backup);
+    const {addedProducts,addedCategories} = await mergeCatalogBackup(backup);
     status.textContent = 'تم الاستيراد. المنتجات الجديدة: ' + addedProducts + '، الأقسام الجديدة: ' + addedCategories + '.';
   } catch (error) {
     status.textContent = error.name === 'QuotaExceededError' ? 'مساحة المتصفح ما تكفي للنسخة.' :
@@ -496,7 +498,7 @@ document.addEventListener('click', async event => {
   } finally { button.disabled = false; }
 });
 
-function moveCatalogItem(value) {
+async function moveCatalogItem(value) {
   if (!previewAsManager) return;
   const [kind, rawIndex, rawDelta] = value.split('/');
   if (!['categories','banners'].includes(kind)) return;
@@ -504,7 +506,7 @@ function moveCatalogItem(value) {
   const next = [...catalogLists[kind]];
   if (!next[index] || !next[target]) return;
   [next[index],next[target]] = [next[target],next[index]];
-  try { persistCatalog(kind,next); }
+  try { await persistCatalog(kind,next); }
   catch { notify('تعذّر حفظ الترتيب.'); return; }
   render();
 }
@@ -676,8 +678,8 @@ async function saveCatalogItem(form, data) {
     if (previous && list[index] !== previous) throw new Error('تغيّر ترتيب العناصر. افتح العنصر من جديد.');
     if (previous) next[index] = item;
     else next.push(item);
-    try { persistCatalog(kind,next,nextCategories); }
-    catch { throw new Error('تعذّر الحفظ في المتصفح. جرّب صور بحجم أصغر.'); }
+    try { await persistCatalog(kind,next,nextCategories); }
+    catch (error) { throw new Error(error.message || 'تعذّر الحفظ في Supabase.'); }
     if (form.isConnected) {
       if (kind === 'products' && !previous) location.hash = 'manage/products:' + item.id;
       else if (kind === 'products') render();
@@ -830,11 +832,11 @@ function productAlerts(product) {
     expiryStatus(product.expiry) ? 'expiry' : ''].filter(Boolean);
 }
 
-function toggleExpiryProduct(id) {
+async function toggleExpiryProduct(id) {
   if (!previewAsManager) return;
   const item = products.find(product => product.id === id);
   if (!item || !expiryStatus(item.expiry)) return;
-  try { persistCatalog('products',products.map(product => product === item ? {...product,hidden:!item.hidden} : product)); }
+  try { await persistCatalog('products',products.map(product => product === item ? {...product,hidden:!item.hidden} : product)); }
   catch { notify('تعذّر الحفظ.'); return; }
   render();
 }

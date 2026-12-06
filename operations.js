@@ -452,12 +452,12 @@ function displayCampaign(data, draft = {}) {
   art.src = img.content.querySelector('img').getAttribute('src');
 }
 
-function saveOperations(next) {
-  localStorage.setItem(operationsKey,JSON.stringify(next));
+async function saveOperations(next) {
+  await saveWorkspace({accounting:next});
   operations = next;
 }
 function startOperations() {
-  view.addEventListener('submit', event => {
+  view.addEventListener('submit', async event => {
     if (!previewAsManager) return;
     const form = event.target;
     if (form.id === 'campaign-form') {
@@ -468,7 +468,7 @@ function startOperations() {
     try {
       const next = includeProductOpenings(structuredClone(operations));
       const entry = applyOperation(next,form.dataset.operation,new FormData(form));
-      saveOperations(next);
+      await saveOperations(next);
       location.hash = 'operations/' + (['receipt','payment','opening','expense','withdrawal'].includes(entry.kind) ? 'cash' : 'reports');
       notify('تم الحفظ');
     } catch (error) {
@@ -572,7 +572,7 @@ function startOperations() {
           draft.title = title.value;
           draft.caption = preview.querySelector('#campaign-caption').value;
         }
-        saveOperations({...operations,campaigns:[draft,...operations.campaigns]});
+        await saveOperations({...operations,campaigns:[draft,...operations.campaigns]});
         render();
         notify('تم حفظ المسودة.');
       }

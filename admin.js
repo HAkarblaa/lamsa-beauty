@@ -64,7 +64,7 @@ function managementPage(param = '') {
     <a class="button secondary" href="#expiry-notifications"><span>تنبيه الصلاحية</span> · ${expiry}</a>
     </div><div class="admin-grid">${tiles.map(([path,title,summary]) =>
       `<a class="panel admin-tile" href="#${path}"><strong>${title}</strong><span>${summary}</span></a>`
-    ).join('')}</div>${cloudRevision === 0 && (localStoreBackup.catalog.products.length || localStoreBackup.catalog.categories.length ||
+    ).join('')}</div><p><button class="secondary" data-workspace-backup>تصدير نسخة بيانات المتجر</button></p>${cloudRevision === 0 && (localStoreBackup.catalog.products.length || localStoreBackup.catalog.categories.length ||
     localStoreBackup.catalog.banners.length || localStoreBackup.accounting.entries.length || localStoreBackup.accounting.batches.length)
     ? '<p><button data-import-local-store>نقل بيانات هذا المتصفح إلى المتجر</button></p>' : ''}</section>`;
 }
@@ -339,8 +339,8 @@ function catalogForm(kind, item, index, copyId = '') {
 }
 
 async function writeCatalogSnapshot(changes) {
-  await saveWorkspace({catalog:{...catalogLists,...changes}});
-  for (const [kind,items] of Object.entries(changes)) {
+  const catalog = await saveWorkspace({catalog:{...catalogLists,...changes}});
+  for (const [kind,items] of Object.entries(catalog)) {
     const current = catalogLists[kind];
     current.splice(0,current.length,...items);
   }
@@ -402,6 +402,7 @@ function catalogBackupData() {
 }
 
 function catalogBackupImage(value) {
+  if (isStoreMedia(value)) return value;
   if (typeof value !== 'string' || !/^(?:[a-z0-9_-]+|data:image\/(?:webp|png);base64,[a-z0-9+/=]+)$/i.test(value)) {
     throw new Error('ملف النسخة يحتوي على مسار صورة غير صالح.');
   }

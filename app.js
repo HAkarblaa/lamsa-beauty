@@ -6,8 +6,9 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 })[char]);
 const photo = (name, alt = '', css = '') => {
-  const src = /^data:image\/(webp|png);base64,[a-z0-9+/=]+$/i.test(name) ? name : './' + name + '.webp';
-  return '<img class="' + css + '" src="' + escape(src) + '" alt="' + escape(alt) + '">';
+  const remote = isStoreMedia(name);
+  const src = remote || inlinePhoto.test(name) ? name : './' + name + '.webp';
+  return '<img ' + (remote ? 'crossorigin="anonymous" ' : '') + 'class="' + css + '" src="' + escape(src) + '" alt="' + escape(alt) + '">';
 };
 const previewAsManager = document.body.dataset.siteRole === 'manager';
 function customerStoreUrl() {
@@ -443,6 +444,14 @@ view.addEventListener('click', async event => {
   if (button.hasAttribute('data-stop-barcode')) { stopProductBarcodeScan?.(); return; }
   const data = button.dataset;
   if (button.hasAttribute('data-cancel-checkout')) { checkoutDraft = null; location.hash = 'cart'; return; }
+  if (data.workspaceBackup !== undefined && previewAsManager) {
+    if (button.disabled) return;
+    button.disabled = true;
+    try { await downloadWorkspaceBackup(); notify('تم تجهيز النسخة.'); }
+    catch (error) { notify(error.message); }
+    finally { button.disabled = false; }
+    return;
+  }
   if (data.reviewReport && previewAsManager) {
     if (button.disabled) return;
     button.disabled = true;

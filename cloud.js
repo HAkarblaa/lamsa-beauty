@@ -26,11 +26,14 @@ async function saveWorkspace(changes) {
   if (!cloudReady || !previewAsManager || cloudSaving) throw new Error('انتظر اكتمال الحفظ.');
   cloudSaving = true;
   try {
+    const catalog = changes.catalog ? await uploadCatalogImages(changes.catalog) : undefined;
+    if (catalog) changes = {...changes,catalog};
     const row = cloudResult(await cloud.from('lamsa_workspace')
       .update({...changes,revision:cloudRevision+1}).eq('id',true).eq('revision',cloudRevision)
       .select('revision').maybeSingle());
     if (!row) throw new Error('البيانات تحدّثت بجهاز ثاني. حدّث الصفحة وأعد التعديل.');
     cloudRevision = row.revision;
+    return catalog;
   } finally { cloudSaving = false; }
 }
 

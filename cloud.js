@@ -1,8 +1,16 @@
 const cloud = window.supabase?.createClient(
   'https://oqqpeqhsanhiflhlulfq.supabase.co',
   'sb_publishable_Zaf-SBn2YO4vBlKgOHeTaw_npYhF1y2',
-  {auth:{storageKey:'lamsa-auth-' + document.body.dataset.siteRole}}
+  {auth:{storageKey:'lamsa-auth-' + document.body.dataset.siteRole},global:{fetch:storeFetch}}
 );
+async function storeFetch(input,init = {}) {
+  const timeout = AbortSignal.timeout(20000);
+  try { return await fetch(input,{...init,signal:init.signal ? AbortSignal.any([init.signal,timeout]) : timeout}); }
+  catch (error) {
+    if (timeout.aborted) throw new Error('انتهت مهلة الاتصال. حدّث الصفحة قبل إعادة الحفظ.');
+    throw error;
+  }
+}
 let cloudRevision = 0;
 let cloudReady = false;
 let cloudSaving = false;
@@ -48,11 +56,8 @@ function showCloudGate(message = '') {
   if (quickMenu.open) quickMenu.close();
   document.querySelector('nav').hidden = true;
   document.querySelector('.header-actions').hidden = true;
-  view.innerHTML = '<section class="narrow"><h1>دخول إدارة لمسة بيوتي</h1><form class="panel" id="login">' +
-    '<label>البريد الإلكتروني<input name="identifier" type="email" autocomplete="username" required></label>' +
-    '<label>كلمة المرور<input name="password" type="password" autocomplete="current-password" required></label>' +
-    '<button class="full">دخول</button></form><p role="status">' + escape(message) +
-    '</p><a class="button secondary" href="./">رجوع للمتجر</a></section>';
+  view.innerHTML = accountForm(false,true);
+  view.querySelector('[data-auth-message]').textContent = message;
 }
 
 async function loadCloud() {
@@ -67,6 +72,7 @@ async function loadCloud() {
     const user = session?.user;
     state.profile = user ? {name:user.user_metadata?.name || user.email,identifier:user.email,address:user.user_metadata?.address || ''} : null;
     state.orders = [];
+    await loadAccountReview(user);
     let snapshot;
     if (previewAsManager) {
       if (!user) { showCloudGate(); return; }
@@ -90,10 +96,11 @@ async function loadCloud() {
     const activeIds = new Set(products.filter(product => !product.deleted).map(product => product.id));
     state.cart = state.cart.filter(line => activeIds.has(line.id));
     state.favorites = state.favorites.filter(id => activeIds.has(id));
-    await refreshCloudOrders();
+    try { await refreshCloudOrders(); } catch (error) { notify(error.message); }
     cloudReady = true;
     document.querySelector('nav').hidden = false;
     document.querySelector('.header-actions').hidden = false;
+    if (previewAsManager && route().path === 'manage-accounts') await refreshAccountList();
     render();
   } catch (error) {
     console.error(error);

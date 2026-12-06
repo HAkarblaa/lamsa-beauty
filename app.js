@@ -262,7 +262,8 @@ const provinces = ['بغداد','البصرة','نينوى','أربيل','الس
 function checkout() {
   if (!state.cart.length) return cart();
   if (!state.profile) return '<section class="panel narrow"><p>سجّلي الدخول لإتمام الطلب.</p><a class="button" href="#login">تسجيل الدخول</a></section>';
-  const draft = checkoutDraft || {};
+  if (accountReviewMessage()) return accountReviewMessage() + '<a href="#account">حسابي</a>';
+  const draft = checkoutDraft || state.profile || {};
   return '<section class="narrow"><a class="button secondary" href="#cart">رجوع</a><h1>إتمام الطلب</h1><form id="checkout"><div class="panel"><h2>بيانات الاستلام</h2>' +
     '<label>الاسم الكامل<input name="name" required maxlength="80" value="' + escape(draft.name || '') + '"></label>' +
     '<label>رقم الهاتف<input name="phone" type="tel" inputmode="tel" pattern="[+0-9٠-٩ ]{8,16}" value="' + escape(draft.phone || '') + '" required></label>' +
@@ -292,14 +293,7 @@ function reviewOrder() {
     '<form id="confirm-order" class="chips"><button>تأكيد الطلب</button><button type="button" class="secondary" data-cancel-checkout>إلغاء</button></form></section>';
 }
 function login(signup = false) {
-  const title = signup ? 'إنشاء حساب' : 'تسجيل الدخول';
-  return '<section class="narrow"><h1>' + title + '</h1><form class="panel" id="' + (signup ? 'signup' : 'login') + '">' +
-    (signup ? '<label>الاسم<input name="name" maxlength="80" required></label>' : '') +
-    '<label>البريد الإلكتروني<input name="identifier" type="email" autocomplete="username" maxlength="254" required></label>' +
-    '<label>كلمة المرور<input name="password" type="password" minlength="6" autocomplete="' +
-    (signup ? 'new-password' : 'current-password') + '" required></label>' +
-    '<button class="full">' + (signup ? title : 'دخول') + '</button></form>' +
-    '<a class="button secondary" href="#' + (signup ? 'login">تسجيل الدخول' : 'signup">إنشاء حساب') + '</a></section>';
+  return accountForm(signup);
 }
 function settings() {
   if (!previewAsManager) return profile();
@@ -320,7 +314,7 @@ function account() {
   if (!state.profile) return '<h1>حسابي</h1><div class="panel"><a class="button" href="#login">تسجيل الدخول</a> ' +
     '<a class="button secondary" href="#signup">إنشاء حساب</a></div><a href="#orders">طلباتي</a>';
   return '<h1>حسابي</h1><div class="panel"><h2>' + escape(state.profile.name) + '</h2>' +
-    escape(state.profile.identifier || '') + '</div><div class="panel"><a class="line row" href="#orders">طلباتي <span>‹</span></a>' +
+    escape(state.profile.identifier || '') + '</div>' + accountReviewMessage() + '<div class="panel"><a class="line row" href="#orders">طلباتي <span>‹</span></a>' +
     '<a class="line row" href="#favorites">المفضلة <span>‹</span></a><a class="line row" href="#profile">تعديل الحساب والعنوان <span>‹</span></a></div>' +
     '<button class="secondary" data-logout>تسجيل الخروج</button>';
 }
@@ -368,6 +362,7 @@ function render(scroll = false) {
     account, profile, settings, manage:() => managementPage(param), favorites:() => '<h1>المفضلة</h1>' + cards(products.filter(p => productVisible(p) && state.favorites.includes(p.id))),
     orders:() => orderContent(), order:() => orderContent(param)};
   pages['expiry-notifications'] = expiryNotifications;
+  pages['manage-accounts'] = accountManagement;
   pages.operations = () => operationsPage(param);
   view.innerHTML = Object.hasOwn(pages,path) ? pages[path]() : '<h1>الصفحة غير موجودة</h1><a href="#home">الرئيسية</a>';
   if (path === 'home') {
@@ -499,23 +494,33 @@ view.addEventListener('submit', async event => {
   const form = event.target;
   const data = new FormData(form);
   if (form.id === 'login' || form.id === 'signup') {
+    const button = form.querySelector('[type=submit]');
+    const message = form.querySelector('[data-auth-message]');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      location.hash = await authenticateStore(form,data);
+      await loadCloud();
+    } catch (error) {
+      message.textContent = error.message === 'Invalid login credentials' ? 'تأكّد من المعرّف أو الهاتف وكلمة المرور.' : error.message;
+    } finally { button.disabled = false; }
+    return;
+  }
+  if (!cloudReady) return;
+  if (form.dataset.reviewAccount && previewAsManager) {
     const button = form.querySelector('button');
     if (button.disabled) return;
     button.disabled = true;
     try {
-      const credentials = {email:data.get('identifier').trim(),password:data.get('password')};
-      const result = cloudResult(await (form.id === 'signup'
-        ? cloud.auth.signUp({...credentials,options:{data:{name:data.get('name')?.trim()}}})
-        : cloud.auth.signInWithPassword(credentials)));
-      if (!result.session) { notify('افتح رسالة تأكيد البريد وبعدها سجّل الدخول.'); return; }
-      location.hash = previewAsManager ? 'manage' : state.cart.length ? 'checkout' : 'account';
-      await loadCloud();
-    } catch { notify('تعذّر الدخول. تأكّد من البريد وكلمة المرور وتأكيد الحساب.'); }
+      cloudResult(await cloud.rpc('lamsa_review_account',{
+        target:form.dataset.reviewAccount,decision:data.get('decision'),explanation:data.get('reason')
+      }));
+      await refreshAccountList();
+      render();
+      notify('تم حفظ القرار.');
+    } catch (error) { notify(error.message); }
     finally { button.disabled = false; }
-    return;
-  }
-  if (!cloudReady) return;
-  if (form.dataset.content) {
+  } else if (form.dataset.content) {
     saveCatalogItem(form,data);
   } else if (form.id === 'add-form') {
     addProduct(form.dataset.product,data.get('shade'),Number(data.get('qty')));
@@ -644,6 +649,9 @@ window.addEventListener('hashchange', async () => {
   stopProductBarcodeScan?.();
   if (quickAddDialog.open) quickAddDialog.close();
   if (quickMenu.open) quickMenu.close();
+  if (route().path === 'manage-accounts' && previewAsManager) {
+    try { await refreshAccountList(); } catch (error) { notify(error.message); }
+  }
   if (['orders','order'].includes(route().path)) {
     try { await refreshCloudOrders(); } catch (error) { notify(error.message); }
   }

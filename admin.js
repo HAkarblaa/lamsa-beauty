@@ -48,6 +48,7 @@ function managementPage(param = '') {
     ['manage/categories','الأقسام',categories.length + ' قسم'],
     ['manage/products','المنتجات',products.filter(p => !p.deleted).length + ' منتج'],
     ['manage/banners','أشرطة الإعلانات',banners.length + ' إعلان'],
+    ['manage-accounts','إدارة الحسابات','الموافقة على حسابات الزبائن'],
     ['orders','الطلبات',pending + ' طلب قيد المتابعة'],
     ['operations','المحاسبة وإدارة المخازن','فواتير ومخزون وصندوق وأرباح'],
     ['operations/marketing','تجهيز المنشورات','صور الإعلان ورابط الطلب'],

@@ -10,7 +10,15 @@
   "background_color": "#fcf6f4",
   "theme_color": "#98234b",
   "icons": [
-    {"src": "./adam-pwa/icon-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "./adam-pwa/icon-512.png", "sizes": "512x512", "type": "image/png"}
+    {
+      "src": "./adam-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./adam-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ]
 }

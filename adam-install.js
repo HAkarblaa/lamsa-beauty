@@ -7,7 +7,7 @@
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   function showInstallControl() {
-    if (!document.body || installPanel || (!installPrompt && !appleMobile)) return;
+    if (!document.body || installPanel) return;
 
     installPanel = document.createElement('aside');
     installPanel.className = 'adam-install';
@@ -21,7 +21,9 @@
 
     install.addEventListener('click', async () => {
       if (!installPrompt) {
-        instructions.textContent = 'افتح الموقع في Safari، واضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.';
+        instructions.textContent = appleMobile
+          ? 'افتح الموقع في Safari، واضغط مشاركة، ثم إضافة إلى الشاشة الرئيسية.'
+          : 'افتح قائمة Chrome (⋮)، ثم اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.';
         instructions.hidden = false;
         return;
       }
@@ -36,7 +38,6 @@
         return;
       } finally {
         install.disabled = false;
-        if (!installPrompt && !appleMobile) install.hidden = true;
       }
     });
 

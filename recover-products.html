@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>استرجاع بضاعة آدم ستور</title>
+<style>
+body{background:#fff7fa;color:#30212a;font:1rem/1.8 system-ui,sans-serif;margin:0}
+main{max-width:36rem;margin:auto;padding:1.5rem}
+button{font:inherit;background:#8e1746;color:white;border:0;border-radius:.5rem;padding:.65rem 1rem;margin:.3rem 0}
+</style>
+<main>
+<h1>استرجاع البضاعة القديمة</h1>
+<p>افتح هذه الصفحة على الجهاز والمتصفح اللذين استخدمتهما لإضافة البضاعة.</p>
+<p id="status" role="status"></p>
+<div id="downloads"></div>
+</main>
+<script>
+const statusMessage = document.getElementById('status');
+const downloads = document.getElementById('downloads');
+function download(catalog, version) {
+  const blob = new Blob([JSON.stringify(catalog)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'adam-store-recovered-' + version + '.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+let unreadable = false;
+for (const version of ['v2', 'v1']) {
+  try {
+    const raw = localStorage.getItem('lamsa-custom-content-' + version);
+    if (!raw) continue;
+    const saved = JSON.parse(raw);
+    if (!saved || !Array.isArray(saved.products) || !saved.products.length) continue;
+    const catalog = {
+      products: saved.products,
+      categories: Array.isArray(saved.categories) ? saved.categories : [],
+      banners: Array.isArray(saved.banners) ? saved.banners : []
+    };
+    const button = document.createElement('button');
+    button.textContent = 'تنزيل ' + catalog.products.length + ' منتج — ' + version;
+    button.onclick = () => download(catalog, version);
+    downloads.append(button, document.createElement('br'));
+  } catch {
+    unreadable = true;
+  }
+}
+statusMessage.textContent = downloads.childElementCount
+  ? 'تم العثور على بضاعة محفوظة على هذا المتصفح. نزّل النسخ الظاهرة.'
+  : unreadable
+    ? 'تعذّرت قراءة البيانات المحفوظة. تأكد أنك تستخدم المتصفح الأصلي.'
+    : 'ما لقينا منتجات محفوظة بهذا المتصفح على هذا الموقع.';
+</script>
+</html>

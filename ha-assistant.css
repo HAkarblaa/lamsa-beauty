@@ -1,0 +1,12 @@
+.ha-assistant {box-sizing:border-box;width:min(92vw,38rem);max-height:87dvh;padding:1rem;background:#fffaf8;color:#35212a;border:1px solid #e7bdcb;border-radius:1rem;overflow:auto}
+.ha-assistant::backdrop {background:#32122588}
+.ha-assistant .ha-top {display:flex;justify-content:space-between;align-items:center;gap:.75rem}
+.ha-assistant .ha-top h2 {margin:0;color:#7d1b3b}
+.ha-assistant .ha-examples {display:flex;flex-wrap:wrap;gap:.5rem;margin-block:1rem}
+.ha-assistant .ha-examples button {font-size:.9rem;min-height:2.5rem}
+.ha-assistant textarea {width:100%;box-sizing:border-box}
+.ha-assistant .ha-photo-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.ha-assistant figure {margin:0;text-align:center}
+.ha-assistant img {width:100%;aspect-ratio:1;object-fit:contain;background:white;border-radius:.6rem}
+.ha-assistant audio {width:100%;margin-block:.6rem}
+.ha-assistant [hidden] {display:none!important}

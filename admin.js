@@ -129,6 +129,7 @@ function newProductCategoryFields() {
 function quickProductForm() {
   return `<form class="panel narrow" data-content="quick-product">
     <h2>إضافة منتج سريع</h2>
+    <button type="button" class="secondary" data-ha-product>HA مساعد</button>
     <label>صورة المنتج (اختياري)<input name="image" type="file" accept="${imageTypes}"></label>
     ${productPhotoPreview()}
     <label>الرقم التسلسلي (اختياري)<input name="serialNumber" dir="ltr" maxlength="128" autocomplete="off"></label>
@@ -180,7 +181,7 @@ async function saveQuickProduct(form,data) {
   submit.disabled = true;
   try {
     const file = data.get('image');
-    if (file?.size) product.image = await readCatalogImage(file,true);
+    if (file?.size) product.image = await readCatalogImage(file, form.elements.image.files[0] !== haApprovedPhoto.get(form));
     const categoryImage = newCategoryName && newCategoryImage?.size ?
       await readCatalogImage(newCategoryImage) : 'quick-product-placeholder';
     if (!form.isConnected) return;
@@ -321,7 +322,7 @@ function catalogForm(kind, item, index, copyId = '') {
     ${!isBanner ? `<label>الاسم بالإنجليزية (اختياري)<input name="nameEn" maxlength="80" dir="ltr" value="${escape(isCategory ? item?.[3] || '' : item?.nameEn || '')}"></label>` : ''}
     ${category}${extra}${image ? photo(image,'الصورة الحالية','thumb') : ''}
     <label>${image ? 'استبدال الصورة' : 'الصورة الرئيسية'}<input name="image" type="file" accept="${imageTypes}" ${item ? '' : 'required'}></label>
-    ${kind === 'products' ? productPhotoPreview() : ''}
+    ${kind === 'products' ? '<button type="button" class="secondary" data-ha-product>HA مساعد</button>' + productPhotoPreview() : ''}
     ${kind === 'products' ? `<section class="panel" data-product-post-art="${escape(image || '')}">
       <h3>صور النشر التلقائية</h3>
       <label><input type="checkbox" name="keepOriginalPhoto"> إبقاء خلفية الصور المرفوعة</label><p data-post-art-message role="status"></p>
@@ -614,7 +615,8 @@ async function saveCatalogItem(form, data) {
   try {
     const file = data.get('image');
     const isCategory = kind === 'categories';
-    const enhance = kind === 'products' && !data.has('keepOriginalPhoto');
+    const enhance = kind === 'products' && !data.has('keepOriginalPhoto') &&
+      form.elements.image.files[0] !== haApprovedPhoto.get(form);
     const image = file?.size ? await readCatalogImage(file,enhance)
       : isCategory ? source?.[2] || source?.[0] : source?.image;
     if (!image) throw new Error('اختار صورة رئيسية.');
